@@ -1,0 +1,245 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MakeDieOrz/MacOver-Lumine/eval/dataset.schema.json",
+  "title": "MacOver-Lumine 200-Frame Offline Evaluation Dataset Manifest",
+  "description": "Manifest schema for the deterministic 200-frame offline numerical parity suite defined in ML-ADR-0007 (100 PC benchmark frames + 100 MacOver iOS capture frames across 5 gameplay categories).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "datasetId",
+    "createdAt",
+    "obsFps",
+    "actionFps",
+    "slicesPerTurn",
+    "summary",
+    "sequences"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "datasetId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "description": {
+      "type": "string"
+    },
+    "licenseNote": {
+      "type": "string",
+      "description": "Compliance note documenting capture ownership and external storage policy (ML-ADR-0001 / ML-ADR-0007)."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "obsFps": {
+      "type": "integer",
+      "const": 5
+    },
+    "actionFps": {
+      "type": "integer",
+      "const": 30
+    },
+    "slicesPerTurn": {
+      "type": "integer",
+      "const": 6
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "totalFrames",
+        "pcFrames",
+        "iosMacoverFrames",
+        "categoryCounts"
+      ],
+      "properties": {
+        "totalFrames": {
+          "type": "integer",
+          "const": 200
+        },
+        "pcFrames": {
+          "type": "integer",
+          "const": 100
+        },
+        "iosMacoverFrames": {
+          "type": "integer",
+          "const": 100
+        },
+        "categoryCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exploration",
+            "camera_combat",
+            "ui_click",
+            "loading_black",
+            "force_thinking"
+          ],
+          "properties": {
+            "exploration": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "camera_combat": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "ui_click": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "loading_black": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "force_thinking": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "sequences": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "#/$defs/sequence"
+      }
+    }
+  },
+  "$defs": {
+    "sourcePlatform": {
+      "type": "string",
+      "enum": [
+        "pc_reference",
+        "ios_macover"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "exploration",
+        "camera_combat",
+        "ui_click",
+        "loading_black",
+        "force_thinking"
+      ]
+    },
+    "resolutionTier": {
+      "type": "string",
+      "enum": [
+        "448p",
+        "540p",
+        "720p"
+      ]
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frameIndex",
+        "timestampMs",
+        "category",
+        "imagePath",
+        "imageSha256",
+        "width",
+        "height",
+        "forceThinking"
+      ],
+      "properties": {
+        "frameIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timestampMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "category": {
+          "$ref": "#/$defs/category"
+        },
+        "imagePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imageSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 64
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 64
+        },
+        "forceThinking": {
+          "type": "boolean"
+        },
+        "isLoadingBlack": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequenceId",
+        "source",
+        "gameId",
+        "resolutionTier",
+        "systemPromptSha256",
+        "instruction",
+        "frames"
+      ],
+      "properties": {
+        "sequenceId": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "source": {
+          "$ref": "#/$defs/sourcePlatform"
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resolutionTier": {
+          "$ref": "#/$defs/resolutionTier"
+        },
+        "systemPromptSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 of the byte-immutable SASH system prompt for this sequence (ML-ADR-0002)."
+        },
+        "instruction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoningEnabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/frame"
+          }
+        }
+      }
+    }
+  }
+}
