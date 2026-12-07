@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/MakeDieOrz/MacOver-Lumine/prompts/schema/game-prompt.schema.json",
+  "title": "MacOver-Lumine Game-Semantic System Prompt Template",
+  "description": "Clean-room schema for SASH-compliant, byte-immutable Lumine 2 system prompt templates (ML-ADR-0001, ML-ADR-0002).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "genre",
+    "license",
+    "cleanRoomOrigin",
+    "canonicalSystemPrompt",
+    "immutability",
+    "keymapSlots",
+    "instructionFooter",
+    "sashInvariants"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$",
+      "description": "Stable kebab-case template identifier."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "genre": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "license": {
+      "type": "string",
+      "const": "Apache-2.0",
+      "description": "All templates in MacOver-Lumine must be Apache-2.0-compatible (ML-ADR-0001 L1)."
+    },
+    "cleanRoomOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authoredCleanRoom", "upstreamCopied"],
+      "properties": {
+        "authoredCleanRoom": {
+          "type": "boolean",
+          "const": true
+        },
+        "upstreamCopied": {
+          "type": "boolean",
+          "const": false
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "canonicalSystemPrompt": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical UTF-8 system prompt template with {{KEY_*}} placeholders and trailing {{INSTRUCTION_FOOTER}} slot. Must NOT contain dynamic control mode state, OCR text, or <think> tags."
+    },
+    "immutability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonicalSystemPromptSha256",
+        "encoding",
+        "newlineNormalization",
+        "sessionFreezePolicy",
+        "mutationConsequence",
+        "forbiddenDynamicInjections"
+      ],
+      "properties": {
+        "canonicalSystemPromptSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Lowercase hex SHA-256 digest of the exact UTF-8 bytes of canonicalSystemPrompt."
+        },
+        "encoding": {
+          "type": "string",
+          "const": "utf-8"
+        },
+        "newlineNormalization": {
+          "type": "string",
+          "const": "lf"
+        },
+        "sessionFreezePolicy": {
+          "type": "string",
+          "const": "render_once_at_session_start_and_freeze_bytes_until_explicit_reset"
+        },
+        "mutationConsequence": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Explicit explanation that any single-byte change triggers system_prompt_changed and wipes server KV/GDN state."
+        },
+        "forbiddenDynamicInjections": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Explicitly prohibited runtime mutations (dynamic control modes, camera-lock state, OCR text, HUD telemetry, native <think> prefixes)."
+        }
+      }
+    },
+    "keymapSlots": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slot", "placeholder", "semanticRole", "defaultKey"],
+        "properties": {
+          "slot": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,47}$"
+          },
+          "placeholder": {
+            "type": "string",
+            "pattern": "^\\{\\{KEY_[A-Z0-9_]+\\}\\}$"
+          },
+          "semanticRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "defaultKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "allowEmpty": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "instructionFooter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "placeholder",
+        "tagName",
+        "placement",
+        "format",
+        "exampleInstruction",
+        "forbidInUserMessage"
+      ],
+      "properties": {
+        "placeholder": {
+          "type": "string",
+          "const": "{{INSTRUCTION_FOOTER}}"
+        },
+        "tagName": {
+          "type": "string",
+          "const": "instruction"
+        },
+        "placement": {
+          "type": "string",
+          "const": "end_of_system_message"
+        },
+        "format": {
+          "type": "string",
+          "const": "<instruction>{{TASK_INSTRUCTION}}</instruction>"
+        },
+        "exampleInstruction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "forbidInUserMessage": {
+          "type": "boolean",
+          "const": true
+        }
+      }
+    },
+    "sashInvariants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "messagesPerTurn",
+        "userMessageImageOnly",
+        "forbidDynamicControlModeInjection",
+        "forbidOcrInjection",
+        "forbidNativeThinkPrefix",
+        "stopIds",
+        "obsFps",
+        "actionFps",
+        "slicesPerTurn",
+        "sliceDurationMs",
+        "neverStretchSliceDuration",
+        "recommendedIdleResetSecs",
+        "warnings"
+      ],
+      "properties": {
+        "messagesPerTurn": {
+          "type": "integer",
+          "const": 2
+        },
+        "userMessageImageOnly": {
+          "type": "boolean",
+          "const": true
+        },
+        "forbidDynamicControlModeInjection": {
+          "type": "boolean",
+          "const": true
+        },
+        "forbidOcrInjection": {
+          "type": "boolean",
+          "const": true
+        },
+        "forbidNativeThinkPrefix": {
+          "type": "boolean",
+          "const": true
+        },
+        "stopIds": {
+          "type": "array",
+          "prefixItems": [
+            { "type": "integer", "const": 248078 },
+            { "type": "integer", "const": 248046 }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "obsFps": {
+          "type": "integer",
+          "const": 5
+        },
+        "actionFps": {
+          "type": "integer",
+          "const": 30
+        },
+        "slicesPerTurn": {
+          "type": "integer",
+          "const": 6
+        },
+        "sliceDurationMs": {
+          "type": "number",
+          "minimum": 33.3,
+          "maximum": 33.4
+        },
+        "neverStretchSliceDuration": {
+          "type": "boolean",
+          "const": true
+        },
+        "recommendedIdleResetSecs": {
+          "type": "integer",
+          "minimum": 3600
+        },
+        "warnings": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}
