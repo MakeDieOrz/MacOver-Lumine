@@ -1,0 +1,29 @@
+MacOver-Lumine
+Copyright (c) 2026 MakeDieOrz Contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+--------------------------------------------------------------------------------
+Third-Party Attributions & Clean-Room Boundary Notice:
+
+1. This project implements wire-compatible client/server contracts, prompt
+   adaptations, and an Apple Silicon MLX inference runtime inspired by and
+   interoperating with:
+   - LumineResearch/Lumine2 (Apache License 2.0)
+     https://github.com/LumineResearch/Lumine2
+   - ml-explore/mlx-swift-lm & ml-explore/mlx-swift (MIT License)
+     https://github.com/ml-explore/mlx-swift-lm
+
+2. Clean-Room Boundary with MakeDieOrz/MacOver (GPL-3.0 / AGPL-3.0):
+   No GPL-3.0 or AGPL-3.0 source code from MakeDieOrz/MacOver or PlayTools may
+   be copied into this repository. Cross-repository integration occurs strictly
+   over documented out-of-process IPC/HTTP wire contracts and CC0 fixtures.
+
+3. Model Weights:
+   This repository does not host or redistribute model weights. Users download
+   weights directly from upstream sources (e.g., HuggingFace
+   LumineResearch/Lumine2, Apache-2.0) subject to upstream model terms.
