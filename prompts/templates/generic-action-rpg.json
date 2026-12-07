@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "1.0",
+  "id": "generic-action-rpg",
+  "name": "Generic 3D Action-RPG (Clean-Room Reference)",
+  "genre": "action-rpg",
+  "description": "Clean-room reference system prompt template for third-person 3D action-RPG titles. Encodes static keymap slots, trailing <instruction> footer placement, and strict SASH byte-immutability rules.",
+  "license": "Apache-2.0",
+  "cleanRoomOrigin": {
+    "authoredCleanRoom": true,
+    "upstreamCopied": false,
+    "notes": "Authored clean-room for MakeDieOrz/MacOver-Lumine under Apache-2.0. Contains no text copied from external host repositories or third-party game prompt packs."
+  },
+  "canonicalSystemPrompt": "You are an autonomous game-playing agent observing a real-time 3D action-RPG at 5 Hz and emitting 30 Hz mouse and keyboard control slices.\n\nControl bindings (fixed for this session):\n- Move forward: {{KEY_MOVE_FORWARD}}\n- Move backward: {{KEY_MOVE_BACKWARD}}\n- Strafe left: {{KEY_MOVE_LEFT}}\n- Strafe right: {{KEY_MOVE_RIGHT}}\n- Sprint / dodge: {{KEY_SPRINT}}\n- Jump: {{KEY_JUMP}}\n- Primary attack / confirm: {{KEY_PRIMARY_ATTACK}}\n- Secondary skill / aim: {{KEY_SECONDARY_ACTION}}\n- Interact / pick up: {{KEY_INTERACT}}\n- Open menu / map: {{KEY_MENU}}\n\nObservation & action rules:\n- Each user turn provides exactly one video frame with no accompanying text.\n- Infer whether the camera is locked or a pointer cursor is active purely from visual cues on screen.\n- Output one valid action block containing mouse movement (dx dy wheel) followed by six 33.3 ms keyboard slices.\n- When reasoning is enabled, wrap concise situational plans in <|thought_start|>...<|thought_end|> immediately before <|action_start|>.\n\n{{INSTRUCTION_FOOTER}}",
+  "immutability": {
+    "canonicalSystemPromptSha256": "d1a724b563b02fdfcb1750be0fbe2246388e3625c6f8e829f2aff642bd58dbc2",
+    "encoding": "utf-8",
+    "newlineNormalization": "lf",
+    "sessionFreezePolicy": "render_once_at_session_start_and_freeze_bytes_until_explicit_reset",
+    "mutationConsequence": "Any single-byte change to the rendered system prompt mid-session triggers server-side system_prompt_changed and wipes all KV and GDN caches.",
+    "forbiddenDynamicInjections": [
+      "Dynamic camera-lock or pointer-capture mode flags (communicate control state strictly through pixels, e.g. virtual cursor compositing)",
+      "Per-frame OCR transcripts, dialogue text, or HUD numeric telemetry",
+      "Dynamic turn counters, timestamps, or latency statistics",
+      "Qwen3.5 native <think> generation prefix (must use add_generation_prompt=False + '<|im_start|>assistant\\n')"
+    ]
+  },
+  "keymapSlots": [
+    {
+      "slot": "move_forward",
+      "placeholder": "{{KEY_MOVE_FORWARD}}",
+      "semanticRole": "Move character forward along camera heading",
+      "defaultKey": "W"
+    },
+    {
+      "slot": "move_backward",
+      "placeholder": "{{KEY_MOVE_BACKWARD}}",
+      "semanticRole": "Move character backward",
+      "defaultKey": "S"
+    },
+    {
+      "slot": "move_left",
+      "placeholder": "{{KEY_MOVE_LEFT}}",
+      "semanticRole": "Strafe or move character left",
+      "defaultKey": "A"
+    },
+    {
+      "slot": "move_right",
+      "placeholder": "{{KEY_MOVE_RIGHT}}",
+      "semanticRole": "Strafe or move character right",
+      "defaultKey": "D"
+    },
+    {
+      "slot": "sprint",
+      "placeholder": "{{KEY_SPRINT}}",
+      "semanticRole": "Sprint or dash dodge",
+      "defaultKey": "Shift"
+    },
+    {
+      "slot": "jump",
+      "placeholder": "{{KEY_JUMP}}",
+      "semanticRole": "Jump or climb",
+      "defaultKey": "Space"
+    },
+    {
+      "slot": "primary_attack",
+      "placeholder": "{{KEY_PRIMARY_ATTACK}}",
+      "semanticRole": "Primary attack or UI left click",
+      "defaultKey": "LMB"
+    },
+    {
+      "slot": "secondary_action",
+      "placeholder": "{{KEY_SECONDARY_ACTION}}",
+      "semanticRole": "Secondary skill, guard, or right click",
+      "defaultKey": "RMB"
+    },
+    {
+      "slot": "interact",
+      "placeholder": "{{KEY_INTERACT}}",
+      "semanticRole": "Interact with NPCs, chests, or world objects",
+      "defaultKey": "F"
+    },
+    {
+      "slot": "menu",
+      "placeholder": "{{KEY_MENU}}",
+      "semanticRole": "Toggle game menu or map overlay",
+      "defaultKey": "M"
+    }
+  ],
+  "instructionFooter": {
+    "placeholder": "{{INSTRUCTION_FOOTER}}",
+    "tagName": "instruction",
+    "placement": "end_of_system_message",
+    "format": "<instruction>{{TASK_INSTRUCTION}}</instruction>",
+    "exampleInstruction": "Follow the highlighted waypoint along the road and collect nearby glowing resources.",
+    "forbidInUserMessage": true
+  },
+  "sashInvariants": {
+    "messagesPerTurn": 2,
+    "userMessageImageOnly": true,
+    "forbidDynamicControlModeInjection": true,
+    "forbidOcrInjection": true,
+    "forbidNativeThinkPrefix": true,
+    "stopIds": [248078, 248046],
+    "obsFps": 5,
+    "actionFps": 30,
+    "slicesPerTurn": 6,
+    "sliceDurationMs": 33.333,
+    "neverStretchSliceDuration": true,
+    "recommendedIdleResetSecs": 3600,
+    "warnings": [
+      "DO NOT inject dynamic control modes (such as camera-lock or cursor-active state) into the system prompt or user message; convey pointer state strictly through rendered pixels.",
+      "DO NOT inject OCR text, quest transcripts, or HUD telemetry into the system prompt or user message; any byte change triggers system_prompt_changed and flushes KV/GDN state.",
+      "DO NOT place <instruction> text in the user message; user messages must remain image-only with zero non-empty text.",
+      "DO NOT change rendered system prompt bytes mid-session without first issuing POST /reset."
+    ]
+  }
+}
