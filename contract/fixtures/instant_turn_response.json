@@ -1,0 +1,31 @@
+{
+  "id": "chatcmpl-mock-instant-0001",
+  "object": "chat.completion",
+  "created": 1765094400,
+  "model": "lumine2-mock-v1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "<|action_start|>120 -15 0<|action_sep|> W<|action_sep|> W<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_end|>"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 392,
+    "completion_tokens": 22,
+    "total_tokens": 414
+  },
+  "decoder_policy": {
+    "protocol_version": "action_only_v1",
+    "action_only_requested": true,
+    "action_only_effective": true,
+    "opening_marker": "<|action_start|>",
+    "reasoning_tokens_generated": 0
+  },
+  "stop_token_id": 248078,
+  "_latency_ms": 1.2,
+  "_gpu_wall_ms": 0.0
+}

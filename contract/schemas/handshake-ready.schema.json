@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/handshake-ready.schema.json",
+  "title": "Subprocess Stdout Ready Handshake",
+  "description": "Strict single-line JSON emitted to stdout once the server is listening (ML-ADR-0003). Exactly one of port or unixSocket must be non-null.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ready",
+    "port",
+    "unixSocket",
+    "protocolVersion",
+    "pid"
+  ],
+  "properties": {
+    "ready": {
+      "const": true
+    },
+    "port": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "unixSocket": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "protocolVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "unixSocket": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "port": {
+          "type": "null"
+        },
+        "unixSocket": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  ]
+}

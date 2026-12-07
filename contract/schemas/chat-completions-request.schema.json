@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/chat-completions-request.schema.json",
+  "title": "POST /v1/chat/completions Request",
+  "description": "Wire contract v1 SASH two-message image-only turn request (ML-ADR-0002).",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["messages"],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "messages": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "prefixItems": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "content"],
+          "properties": {
+            "role": {
+              "const": "system"
+            },
+            "content": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Byte-immutable system prompt with task <instruction> at the end."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role", "content"],
+          "properties": {
+            "role": {
+              "const": "user"
+            },
+            "content": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["type", "image_url"],
+                "properties": {
+                  "type": {
+                    "const": "image_url"
+                  },
+                  "image_url": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["url"],
+                    "properties": {
+                      "url": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\\s]+$"
+                      },
+                      "detail": {
+                        "type": "string",
+                        "enum": ["auto", "low", "high"]
+                      }
+                    }
+                  }
+                }
+              },
+              "description": "Exactly one image frame and strictly zero text parts."
+            }
+          }
+        }
+      ],
+      "items": false
+    },
+    "max_tokens": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_completion_tokens": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stream": {
+      "type": "boolean"
+    },
+    "action_only": {
+      "type": "boolean"
+    },
+    "include_reasoning_context": {
+      "type": "boolean"
+    },
+    "include_reasoning_context_images": {
+      "type": "boolean"
+    },
+    "temperature": {
+      "type": "number",
+      "minimum": 0
+    },
+    "top_p": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1
+    }
+  }
+}

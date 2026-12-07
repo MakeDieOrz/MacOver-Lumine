@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0",
+  "mode": "instant",
+  "reasoning": false,
+  "model": "lumine2-mock-v1",
+  "stop_ids": [248078, 248046],
+  "obs_fps": 5,
+  "action_fps": 30,
+  "slices_per_turn": 6,
+  "slice_duration_ms": 33.333,
+  "health_defaults": {
+    "status": "ok",
+    "reasoning": false,
+    "force_thinking_steps": -1,
+    "action_window_frames": 135,
+    "max_len": 131072,
+    "reasoning_history_rounds": 0
+  },
+  "turns": [
+    {
+      "turn_index": 0,
+      "label": "move_forward_turn_right",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>120 -15 0<|action_sep|> W<|action_sep|> W<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "content": "<|action_start|>120 -15 0<|action_sep|> W<|action_sep|> W<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "action_only_content": "<|action_start|>120 -15 0<|action_sep|> W<|action_sep|> W<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 392,
+      "completion_tokens": 22,
+      "expected_slices": {
+        "dx": 120,
+        "dy": -15,
+        "wheel": 0,
+        "keys": [
+          ["W"],
+          ["W"],
+          ["W", "Shift"],
+          ["W", "Shift"],
+          ["W"],
+          ["W"]
+        ]
+      }
+    },
+    {
+      "turn_index": 1,
+      "label": "strafe_attack_dodge",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>-48 12 0<|action_sep|> D LB<|action_sep|> D LB<|action_sep|> D<|action_sep|> D RB<|action_sep|> D Space<|action_sep|> D<|action_end|>",
+      "content": "<|action_start|>-48 12 0<|action_sep|> D LB<|action_sep|> D LB<|action_sep|> D<|action_sep|> D RB<|action_sep|> D Space<|action_sep|> D<|action_end|>",
+      "action_only_content": "<|action_start|>-48 12 0<|action_sep|> D LB<|action_sep|> D LB<|action_sep|> D<|action_sep|> D RB<|action_sep|> D Space<|action_sep|> D<|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 25,
+      "expected_slices": {
+        "dx": -48,
+        "dy": 12,
+        "wheel": 0,
+        "keys": [
+          ["D", "LB"],
+          ["D", "LB"],
+          ["D"],
+          ["D", "RB"],
+          ["D", "Space"],
+          ["D"]
+        ]
+      }
+    },
+    {
+      "turn_index": 2,
+      "label": "interact_and_scroll_zoom",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>18 -6 2<|action_sep|> F<|action_sep|> F<|action_sep|><|action_sep|> One<|action_sep|><|action_sep|><|action_end|>",
+      "content": "<|action_start|>18 -6 2<|action_sep|> F<|action_sep|> F<|action_sep|><|action_sep|> One<|action_sep|><|action_sep|><|action_end|>",
+      "action_only_content": "<|action_start|>18 -6 2<|action_sep|> F<|action_sep|> F<|action_sep|><|action_sep|> One<|action_sep|><|action_sep|><|action_end|>",
+      "stop_token_id": 248046,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 19,
+      "expected_slices": {
+        "dx": 18,
+        "dy": -6,
+        "wheel": 2,
+        "keys": [
+          ["F"],
+          ["F"],
+          [],
+          ["One"],
+          [],
+          []
+        ]
+      }
+    },
+    {
+      "turn_index": 3,
+      "label": "idle_noop_all_empty_slices",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "content": "<|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "action_only_content": "<|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 14,
+      "expected_slices": {
+        "dx": 0,
+        "dy": 0,
+        "wheel": 0,
+        "keys": [
+          [],
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      }
+    }
+  ]
+}

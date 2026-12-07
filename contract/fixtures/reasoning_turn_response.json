@@ -1,0 +1,47 @@
+{
+  "id": "chatcmpl-mock-reasoning-0002",
+  "object": "chat.completion",
+  "created": 1765094401,
+  "model": "lumine2-mock-v1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "<|thought_start|>Obstacle cleared and target is in range. Cast skill E and follow up with light attacks.<|thought_end|><|action_start|>-30 6 0<|action_sep|> E<|action_sep|> E<|action_sep|> LB<|action_sep|> LB<|action_sep|> W LB<|action_sep|> W<|action_end|>"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 374,
+    "completion_tokens": 42,
+    "total_tokens": 416
+  },
+  "reasoning_context": {
+    "history": [
+      [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "image_ref",
+              "turn": 0,
+              "bytes": 69
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": "<|thought_start|>Objective marker is ahead to the right. Align camera rightward and sprint forward along the path.<|thought_end|><|action_start|>90 -12 0<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_end|>"
+        }
+      ]
+    ],
+    "reasoning_history_rounds": 15,
+    "action_frames_before_current": 1,
+    "action_window_frames": 120
+  },
+  "stop_token_id": 248046,
+  "_latency_ms": 1.8,
+  "_gpu_wall_ms": 0.0
+}

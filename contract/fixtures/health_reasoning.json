@@ -1,0 +1,28 @@
+{
+  "status": "ok",
+  "busy": false,
+  "engine": "mock",
+  "reasoning": true,
+  "force_thinking_steps": 120,
+  "action_window_frames": 120,
+  "max_len": 131072,
+  "reasoning_history_rounds": 15,
+  "cached_turns": 0,
+  "episode_turns": 0,
+  "total_turns": 0,
+  "reasoning_rounds": 0,
+  "action_frames": 0,
+  "steps_since_thinking": 0,
+  "action_only_supported": true,
+  "modelId": "lumine2-mock-v1",
+  "revision": "0000000000000000000000000000000000000000",
+  "quant": "mock",
+  "protocolVersion": "1.0",
+  "capabilities": {
+    "action_only": true,
+    "reasoning_context": true,
+    "unix_socket": true,
+    "tcp_loopback": true,
+    "streaming": false
+  }
+}

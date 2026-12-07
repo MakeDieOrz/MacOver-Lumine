@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/chat-completions-response.schema.json",
+  "title": "POST /v1/chat/completions Response",
+  "description": "Wire contract v1 completion response with optional reasoning_context.history (image_ref) and decoder_policy (ML-ADR-0002).",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "id",
+    "object",
+    "created",
+    "model",
+    "choices",
+    "usage"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "object": {
+      "const": "chat.completion"
+    },
+    "created": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "choices": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["index", "message", "finish_reason"],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "content"],
+            "properties": {
+              "role": {
+                "const": "assistant"
+              },
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(<\\|thought_start\\|>[\\s\\S]*?<\\|thought_end\\|>)?<\\|action_start\\|>[+-]?[0-9]+ [+-]?[0-9]+ [+-]?[0-9]+(<\\|action_sep\\|>[^<]*){1,6}<\\|action_end\\|>$"
+              }
+            }
+          },
+          "finish_reason": {
+            "type": "string",
+            "enum": ["stop", "length"]
+          }
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens"
+      ],
+      "properties": {
+        "prompt_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completion_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "reasoning_context": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "history",
+        "reasoning_history_rounds",
+        "action_frames_before_current",
+        "action_window_frames"
+      ],
+      "properties": {
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["role", "content"],
+                "properties": {
+                  "role": {
+                    "const": "user"
+                  },
+                  "content": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "turn", "bytes"],
+                          "properties": {
+                            "type": {
+                              "const": "image_ref"
+                            },
+                            "turn": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["type", "image_url"],
+                          "properties": {
+                            "type": {
+                              "const": "image_url"
+                            },
+                            "image_url": {
+                              "type": "object",
+                              "required": ["url"],
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": true,
+                "required": ["role", "content"],
+                "properties": {
+                  "role": {
+                    "const": "assistant"
+                  },
+                  "content": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ],
+            "items": false
+          }
+        },
+        "reasoning_history_rounds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action_frames_before_current": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action_window_frames": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "decoder_policy": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "protocol_version",
+        "action_only_requested",
+        "action_only_effective",
+        "opening_marker",
+        "reasoning_tokens_generated"
+      ],
+      "properties": {
+        "protocol_version": {
+          "const": "action_only_v1"
+        },
+        "action_only_requested": {
+          "type": "boolean"
+        },
+        "action_only_effective": {
+          "type": "boolean"
+        },
+        "opening_marker": {
+          "const": "<|action_start|>"
+        },
+        "reasoning_tokens_generated": {
+          "const": 0
+        }
+      }
+    },
+    "stop_token_id": {
+      "type": "integer",
+      "enum": [248078, 248046]
+    },
+    "_latency_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "_gpu_wall_ms": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}
