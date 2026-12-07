@@ -1,0 +1,244 @@
+# AGENTS.md — MacOver-Lumine Engineering Guide
+
+This file is the working constitution for **every contributor, human or coding agent**, in
+`MakeDieOrz/MacOver-Lumine`. Read it fully before changing anything.
+
+> [!IMPORTANT]
+> **Normative source order:** frozen `docs/adr/NNNN-<slug>.md` files → ADR Issues
+> [#1–#7](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr) (while
+> `adr:proposed`) → this file. AGENTS.md is a digest. If it disagrees with an ADR, the ADR wins
+> and this file must be fixed in the same PR. Never "fix" an ADR invariant in code without an ADR change.
+
+---
+
+## 1. Mission, Clean-Room & License Rules (ML-ADR-0001)
+
+**Mission:** ship an out-of-process **Lumine 2** runtime for
+[MakeDieOrz/MacOver](https://github.com/MakeDieOrz/MacOver): wire contract v1, a zero-compute
+deterministic mock server, and (M3) a pure-Swift Apple Silicon MLX inference server
+(`macover-lumine-server`). Milestones: **M1** remote loop + contract + mock → **M2** packaged,
+signed mock through the host install chain → **M3** local Swift MLX server (behind a benchmark
+gate) → **M4** optional enhancements. See [README.md](README.md).
+
+Hard rules — a violation is a release blocker:
+
+| # | Rule |
+|---|------|
+| L1 | **Apache-2.0 only.** Every file you add must be Apache-2.0-compatible. Keep [NOTICE](NOTICE) attributions (LumineResearch/Lumine2 Apache-2.0; ml-explore/mlx-swift(-lm) MIT) current when adding third-party material. |
+| L2 | **Strict process boundary.** Code here runs only as a separate child process. **Never** ship a `.dylib`, a `dlopen` target, or a SwiftPM source dependency intended to load inside `MacOver.app`. |
+| L3 | **Zero GPL/AGPL copy.** Never read-to-copy, paste, port, or paraphrase source from `MakeDieOrz/MacOver` (GPL-3.0) or `PlayTools` (AGPL-3.0) — including any local checkout such as `../maCover`. Agents must not open those source files at all. Integration is defined **only** by `contract/` (OpenAPI + JSON Schema + CC0 fixtures); the host writes its own consumer types. |
+| L4 | **No weights, no keys.** No model weights (`*.safetensors`, `*.gguf`, `*.npz`, `*.mlpackage`, …) in Git **or** GitHub Releases. No signing private keys, tokens, or `.pem`/`.key` files anywhere in history. Weights are fetched by the host from HuggingFace at a pinned revision (ML-ADR-0006). |
+| L5 | **Contract sync by vendoring, not submodules.** `contract/` changes merge here and are tagged `contract-vX`; MacOver vendors the CC0 fixtures into its `Tests/`. **No git submodules** in either direction. |
+| L6 | **Upstream license audit is an M1 blocker.** Lumine2 source, `Lumine2`/`Lumine2-EN` HF weights, and `client/prompts/games/` templates must be audited for redistribution/quantization/commercial terms and recorded in `docs/compliance/` + [NOTICE](NOTICE) before redistributing derived assets. |
+
+---
+
+## 2. Repository Layout & Ownership
+
+Most directories are **planned**; create them only when the owning ADR work starts.
+
+| Path | Owns | Governing ADR | Notes |
+|------|------|---------------|-------|
+| `docs/adr/` | Frozen accepted ADRs `NNNN-<slug>.md` | all | Process: [docs/adr/README.md](docs/adr/README.md) |
+| `docs/compliance/` | Upstream license audit, third-party inventory | 0001 | Feeds [NOTICE](NOTICE) |
+| `contract/` | **Single source of truth:** `openapi.yaml`, JSON Schemas (handshake, stderr events, exit codes, `manifest`/`index`, weight shards), CC0 `fixtures/`, `conformance/` suite | 0002, 0003, 0004, 0006 | Fixtures are CC0; everything else Apache-2.0 |
+| `mock/` | Zero-compute deterministic replay server built from `contract/fixtures/` | 0002, 0003, 0004 | Must pass the full conformance suite; is the **first packaged module in M2** |
+| `server-swift/` | SwiftPM: `LumineSASHCore` + `macover-lumine-server` on `ml-explore/mlx-swift-lm` | 0005 | The only end-user inference artifact |
+| `proto-python/` | `mlx-vlm` benchmark prototype | 0005 | **Dev-only. Never packaged, signed, or distributed.** |
+| `eval/` | 200-frame parity suite (KL / MAE / Jaccard), throughput & thermal benchmarks | 0007 | Real 9B runs only on ≥36 GB Macs |
+| `prompts/` | Game-semantic system prompt templates | 0001 (license), 0002 (immutability) | Host-side prompt policy lives in MO-ADR-0006 |
+| `packaging/` | Static build, `codesign`, cdhash extraction, `manifest.json`/`index.json` generation, Ed25519 signing scripts | 0004, 0006 | Never contains private keys |
+| `scripts/` | Dev/CI helper scripts | 0007 | Offline, stdlib-only |
+| `.github/workflows/` | CI + release pipeline | 0007 | Signing job gated by protected Environment |
+
+---
+
+## 3. Non-Negotiable Protocol & Runtime Invariants
+
+### 3.1 Wire v1 & SASH (ML-ADR-0002) — applies to `mock/`, `server-swift/`, `contract/`
+
+**Endpoints** (HTTP-compatible with upstream LumineResearch/Lumine2 — Endpoint-First):
+
+- `GET /health` → required `reasoning` (bool), `force_thinking_steps` (int), `action_window_frames` (int),
+  `max_len` (int), `reasoning_history_rounds` (int, required when `reasoning=true`); optional
+  `modelId`, `revision`, `quant`, `protocolVersion`, `capabilities`.
+- `POST /reset` → clears session KV/GDN caches and reasoning history.
+- `POST /v1/chat/completions` → **single concurrency slot; a concurrent request gets HTTP `409 Conflict`**.
+  Supports `action_only` and `include_reasoning_context`. In reasoning mode the response **must**
+  include `reasoning_context.history`, with images as `image_ref` placeholders.
+- `protocolVersion` is SemVer: major must match, minor is backward compatible.
+
+**SASH invariants** (breaking any of these collapses model quality or wipes the cache):
+
+1. **Exactly two messages per turn: `[system, user_image_only]`.** The user message is one frame image and
+   **zero text**. The task `<instruction>` lives at the end of the system message.
+2. **System prompt is byte-immutable for the whole session.** Any byte change triggers
+   `system_prompt_changed` and a full KV/GDN wipe. **Never** inject dynamic control modes (e.g. camera-lock
+   state) or OCR text into system *or* user text. Control state reaches the model only through pixels
+   (host-side virtual cursor compositing).
+3. **Generation prompt:** `add_generation_prompt=False` + manually append `"<|im_start|>assistant\n"`.
+   **Never** emit Qwen3.5's native `"<think>\n"` (it drops `<|action_start|>` from p≈0.9998 to rank 2159+).
+4. **`STOP_IDS = [248078, 248046]`** (`<|action_end|>`, `<|im_end|>`). Do **not** use `config.json`'s
+   `eos_token_id=248044`. Maintain the `pending_close` / `pending_tail` ledger.
+5. **Timing:** `OBS_FPS = 5` (200 ms frame cadence), `ACTION_FPS = 30` — each turn outputs `dx dy wheel`
+   plus 6 key slices of 33.3 ms. When running slower locally, **never stretch slice duration**.
+6. **Idle reset:** servers run with `--idle-reset-secs 3600` (upstream default 10 s would forget during
+   frozen Loading frames); the client owns lifecycle via explicit `/reset`.
+
+### 3.2 Subprocess IPC & Lifecycle (ML-ADR-0003) — applies to `mock/` and `server-swift/` identically
+
+- **Secrets:** the Bearer token arrives on **stdin line 1 only**; the host keeps stdin open. **Never** accept
+  tokens via argv or environment variables, and never log them.
+- **Orphan prevention:** **stdin EOF ⇒ immediate graceful exit (code 0)** — primary mechanism. Add
+  `kqueue` `EVFILT_PROC` / `NOTE_EXIT` on the host PID as the second safeguard. Do not rely on
+  `--parent-pid` polling.
+- **Transport:** prefer a **Unix Domain Socket inside a host-private `0700` directory**; fallback TCP
+  `127.0.0.1:0` (host hides the port via PlayTools — MO-ADR-0002). Never bind non-loopback.
+- **Ready handshake:** once listening, print **exactly one line** of JSON to stdout, nothing else on stdout:
+  `{"ready":true,"port":<int|null>,"unixSocket":"<path|null>","protocolVersion":"1.0","pid":<int>}`
+- **Logs:** JSON Lines on **stderr** with `ts`, `level`, `event`, `turn`, `latencyMs`; model-loading
+  progress via stderr events or `/health`.
+- **States:** `installing → verifying → starting → loadingModel(progress) → warming → ready ⇄ busy → degraded/crashed`.
+  Startup performs a unified-memory + thermal precheck and refuses with an exit code. Restart policy
+  (exp. backoff, ≤3 per 5 min, then circuit-break) is the host's job.
+- **Exit codes** (keep in `contract/`, never repurpose):
+
+| Code | Meaning |
+|------|---------|
+| `0` | Normal exit, including stdin EOF |
+| `2` | Bad arguments / contract version mismatch |
+| `3` | Model dir or weight shard hash verification failed |
+| `4` | `mlx.metallib` SHA-256 self-check failed |
+| `5` | Memory precheck failed / OOM |
+| `6` | Unrecoverable Metal / inference engine error |
+
+### 3.3 Ad-hoc + Ed25519 Trust Model (ML-ADR-0004, ML-ADR-0006) — applies to `packaging/`, release CI
+
+- **No Developer ID, no notarization, no `.app` wrapper.** Ship a plain, append-only versioned directory
+  `versions/<ver>/`; never mutate a published version in place.
+- `macover-lumine-server` is a **single statically linked arm64 executable** (static `mlx-swift`, **no
+  bundled custom `.dylib`**), signed with **`codesign -s - --options runtime`**. CI must smoke-test Metal JIT
+  under hardened runtime.
+- **`mlx.metallib` TOCTOU guard:** its SHA-256 is a compile-time constant inside the binary (covered by
+  cdhash); the server verifies the file **before loading** and exits **`4`** on mismatch.
+- **Ed25519-signed `manifest.json` / `index.json`** (`.sig` files). `manifest.json` carries `id`, `version`,
+  `protocolVersion`, `minHostVersion`, `arch`, `keyId`, `metallibSha256`, `executables[{path,cdhash}]`,
+  `files[{path,sha256,size,mode}]`. `index.json` carries versions, URLs, `revoked` (by `version` / `cdhash` /
+  `keyId`), and `notAfter`. The host pins **`[current, next]`** public keys; rotate by publishing a
+  `current`-signed index announcing `next`, then switch after a grace period.
+- Private signing keys live **only** in a protected GitHub Environment with manual approval.
+- Threat model covers network/supply-chain tampering, the sandboxed game process, and corruption — **not**
+  same-user local malware. Don't add complexity aimed at the latter without an ADR.
+- **Weights are decoupled:** the server reads weights only from host-injected `--model-dir <path>`, never
+  from `versions/<ver>/`. The weight list (`modelId`, pinned HF `revision` commit SHA, min memory, per-shard
+  SHA-256, `ActionDFA` table hash) ships inside the signed manifest/index. Hash failure ⇒ exit `3`.
+  Weight dir layout: `<ModelRoot>/<modelId>-<revision>-<quant>/` with `config.json`, `tokenizer.json`,
+  `preprocessor_config.json`, `*.safetensors`, `action_dfa.bin`, `weights.sha256`.
+
+### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005) — applies to `server-swift/`, `proto-python/`
+
+- **Gate first:** before any Swift engine rewrite, the first M3 Issue runs a 1–2 day `proto-python/`
+  (`mlx-vlm`) benchmark on a rented M3/M4 Max ≥36 GB Mac. **Go** = with a 30 fps 3D game co-running, at
+  448p/540p: action step **P50 ≤ 450 ms, P95 ≤ 600 ms**, game 1% low **≥ 24 FPS**, peak memory
+  **≤ 11.5 GB, zero swap** (24 GB simulated). If 448p > 700 ms, local mode is scoped to slow-paced play.
+- **KV:** the 8 full-attention layers stay **BF16** in a custom **`SlideableMRoPEKVCache`** (range slicing +
+  **FP32 `spinBack`** of the first 64 dims). **No KV quantization** (`QuantizedKVCache` is forbidden).
+- **GDN:** the 24 GDN layers stay `MambaCache` subclasses (keep `CompiledDecodeSegment` fast path); reasoning
+  checkpoints **materialize** `convState`/`recState` (`take`/`contiguous` + `MLX.eval()`), never lazy slices.
+- **Decode:** v1 does **not** use the stock `Qwen35MTP`. Use **chunked prefill, `chunk = 256`**, an offline
+  compiled **`ActionDFA` sparse action head**, and two-stage sampling (`REASONING_TOP_P=0.95`,
+  `ACTION_TOP_P=0.99`). MTP only with `draft_vocab.json` (K=4096) and >15% net speedup, via ADR.
+- **Quantization:** ViT stays BF16; 24 GB tier = **AWQ `mixed_4_6`** (6/8-bit for action rows of `lm_head`
+  and key GDN projections, calibrated on real game frames), `action_window_frames = 32–45`,
+  `MLX.GPU.set(cacheLimit: 512MB)`; ≥36 GB may use 6/8-bit. Default input tiers 448p (`800×448`) and
+  540p (`960×544`).
+- **Preprocessing:** CPU **uint8 anti-aliased Catmull-Rom (`a=-0.5`)** bicubic, bit-aligned with
+  `Qwen2VLImageProcessorFast`. No CoreImage / `Qwen3VLProcessor` resize path.
+- **Rejected:** Core ML / ANE ViT conversion. Do not reopen without a new ADR.
+- Host refuses local mode below 24 GB physical RAM (host UI, ML-ADR-0006); the server must still fail fast
+  with exit `5` if its own precheck fails.
+
+---
+
+## 4. Environment & CI Constraints (ML-ADR-0007)
+
+- **Local dev box: Apple M2, 8 GB RAM, Swift 6.4+, Python 3.9 (stdlib).** **GitHub macOS arm64 runner: ~7 GB RAM.**
+  Neither can run the 9B model. Design every M1/M2 artifact to build and test there.
+- **Zero external dependencies, offline-runnable:** M1/M2 code, `mock/`, `contract/conformance/`,
+  `packaging/`, `scripts/` must need no network and no third-party packages (SwiftPM with no remote deps;
+  Python stdlib only). Python must run on **3.9**: no `match`, no runtime `X | Y` unions, no `tomllib`.
+  Exceptions: `proto-python/` (`mlx-vlm`) and real-model `eval/` runs, which are cloud-only.
+- The **distributable mock** goes through the same codesign/cdhash chain as the real server (ML-ADR-0004 M2
+  test), so it must be a native arm64 executable; Python stays in dev tooling.
+- **Repo CI:** SwiftPM build, `codesign -s - --options runtime` smoke, conformance suite, and SASH
+  compression/eviction unit tests on a **tiny random-weight model** of the same architecture.
+- **9B benchmarks / 200-frame parity:** only on cloud/self-hosted **≥36 GB** Macs, manual or nightly.
+- **Parity red lines** (`eval/`, must pass before an M3 release):
+
+| Check | Threshold |
+|-------|-----------|
+| Swift CPU preprocessing vs Python `AutoProcessor` | `max_abs == 0` (or ≤ 1 LSB float); first-token KL < 0.005 |
+| Swift BF16 vs PyTorch BF16 | first-action Top-1 ≥ 99.0%; mean KL < 0.02; after 150 steps (3 compressions + 30 evictions w/ FP32 `spinBack`) zero NaN/Inf and KL < 0.03 vs full recompute |
+| AWQ `mixed_4_6` vs BF16 | 100% grammar-valid actions; 6-slice key Jaccard ≥ 0.90; mouse `dx/dy` MAE ≤ 8 px, cosine ≥ 0.96 |
+| Soak / thermal | 1000 steps zero leaks; 15 min co-running a game, throughput decay ≤ 20% on Max MBP |
+
+- **Release pipeline:** `git tag vX.Y.Z` → static arm64 build (embedded metallib SHA-256) →
+  `codesign -s - --options runtime` → version-dir archive → `manifest.json` + `index.json` →
+  **manual approval in a protected GH Environment** → offline Ed25519 signing → GitHub Release.
+
+> [!WARNING]
+> **[.gitignore](.gitignore) pitfalls:** `*.jsonl` is ignored globally, so JSONL fixtures/eval indexes are
+> silently dropped — add a scoped negation (e.g. `!contract/fixtures/**/*.jsonl`) in a separate
+> `chore:` commit, or `git add -f` deliberately. Also ignored: any directory named **`models/`** (don't use
+> that name for source folders), `dist/`, `.staging/`, `*.metallib`, `*.key`, `*.pem`. Never negate the
+> weight or key patterns.
+
+---
+
+## 5. ADR Governance & Git Workflow
+
+**ADR-as-Issue lifecycle** ([docs/adr/README.md](docs/adr/README.md)):
+Issue labelled `adr` + `adr:proposed` (review) → `adr:accepted` → freeze final text to
+`docs/adr/NNNN-<slug>.md` (slug already named in each Issue's status line) → update the Issue to point at
+the file (the file is then authoritative) → `adr:superseded` with bidirectional links when replaced.
+
+- **Dual-repo single source of truth:** `ML-ADR-*` (contract, server, packaging, weights, eval, CI) live
+  **here**; `MO-ADR-*` (host integration, ExternalRuntime install/sandbox, SCStream observation, input safety,
+  PlayTools SHM, prompt policy, remote TLS/privacy, Sparkle EdDSA) live in
+  [MakeDieOrz/MacOver](https://github.com/MakeDieOrz/MacOver/issues?q=label%3Aadr). Never duplicate an ADR;
+  track cross-repo work with an ordinary Issue saying `Implements MakeDieOrz/MacOver-Lumine#N`.
+- Any change to a §3 invariant, the exit-code table, the handshake, or `contract/` semantics **requires an
+  ADR change first**; contract changes also bump `contract-vX` and `protocolVersion` per SemVer.
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `refactor:`, `ci:`, `build:`,
+  `legal:`; scopes like `docs(adr):`, `feat(mock):`). Independent SemVer per artifact.
+- **Trunk-based:** `main` + short-lived feature branches; small, focused commits.
+- **Agents never `git push`, tag, publish releases, or edit GitHub Issues/labels unless explicitly asked.**
+  Commit locally only when your task says so.
+
+### Pre-completion verification checklist (mandatory)
+
+Before declaring any task done, confirm each item and report what you ran:
+
+1. **Scope:** only files you own/were asked to change are modified (`git status`, `git diff --stat`).
+2. **Clean room:** no code from MacOver/PlayTools; new third-party material is Apache-2.0-compatible and
+   reflected in [NOTICE](NOTICE) / `docs/compliance/`.
+3. **No secrets or weights staged:** `git diff --cached --name-only` has no weights, keys, tokens, or large
+   binaries; no token ever appears in argv, env, or logs.
+4. **Invariants intact:** §3 rules unchanged unless an ADR changed them; exit codes and handshake match `contract/`.
+5. **Builds & tests offline on 8 GB:** where present, `swift build` / `swift test`, the conformance suite against
+   `mock/`, and `python3 -m unittest` on Python 3.9 all pass without network.
+6. **Files actually tracked:** new fixtures are not swallowed by [.gitignore](.gitignore) (`git status --ignored`).
+7. **Docs consistent:** relative links resolve; README / AGENTS.md / ADRs do not contradict each other.
+8. **Commit hygiene:** Conventional Commit message; nothing pushed.
+
+---
+
+## 6. Known Open Points (do not guess — raise on the ADR Issue)
+
+- `contract/` schema file layout: ML-ADR-0002 names `contract/manifest.schema.json`, its acceptance criteria
+  name `contract/schemas/`.
+- Weight-dir example `Lumine2-mlx-mixed4_6/` omits `<revision>` from `<modelId>-<revision>-<quant>`;
+  quant token spelling `mixed_4_6` vs `mixed4_6` is unsettled.
+- Exit code for a missing/malformed stdin token, and whether `/reset` bypasses the 409 slot while `busy`,
+  are unspecified.
+- Where weight-shard fields live in `manifest.json` vs `index.json` (ML-ADR-0004 example vs ML-ADR-0006).
