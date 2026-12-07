@@ -41,14 +41,15 @@ Most directories are **planned**; create them only when the owning ADR work star
 |------|------|---------------|-------|
 | `docs/adr/` | Frozen accepted ADRs `NNNN-<slug>.md` | all | Process: [docs/adr/README.md](docs/adr/README.md) |
 | `docs/compliance/` | Upstream license audit, third-party inventory | 0001 | Feeds [NOTICE](NOTICE) |
-| `contract/` | **Single source of truth:** `openapi.yaml`, JSON Schemas (handshake, stderr events, exit codes, `manifest`/`index`, weight shards), CC0 `fixtures/`, `conformance/` suite | 0002, 0003, 0004, 0006 | Fixtures are CC0; everything else Apache-2.0 |
-| `mock/` | Zero-compute deterministic replay server built from `contract/fixtures/` | 0002, 0003, 0004 | Must pass the full conformance suite; is the **first packaged module in M2** |
+| `contract/` | **Single source of truth:** `openapi.yaml`, JSON Schemas (handshake, stderr events, exit codes, `manifest`/`index`, weight shards), CC0 `fixtures/`, `conformance/` SwiftPM suite (`lumine-conformance`) | 0002, 0003, 0004, 0006 | Fixtures are CC0; everything else Apache-2.0 |
+| `mock/` | SwiftPM zero-compute deterministic replay server (`macover-lumine-mock-server`) built from `contract/fixtures/` | 0002, 0003, 0004 | Must pass the full conformance suite; is the **first packaged module in M2** |
 | `server-swift/` | SwiftPM: `LumineSASHCore` + `macover-lumine-server` on `ml-explore/mlx-swift-lm` | 0005 | The only end-user inference artifact |
-| `proto-python/` | `mlx-vlm` benchmark prototype | 0005 | **Dev-only. Never packaged, signed, or distributed.** |
-| `eval/` | 200-frame parity suite (KL / MAE / Jaccard), throughput & thermal benchmarks | 0007 | Real 9B runs only on ≥36 GB Macs |
+| `proto-python/` | `mlx-vlm` M3 benchmark prototype, as ML-ADR-0005 currently reads | 0005 | **Cloud/dev-only. Never packaged, signed, or distributed.** Slated for replacement by a minimal Swift `mlx-swift-lm` benchmark gate (pending ML-ADR-0008+); do not create or grow it before that ADR is decided |
+| `tools/offline-convert/` | Cloud-only Python: AWQ weight conversion, `action_dfa.bin` export, one-time PyTorch golden-reference generation | 0005, 0006, 0007 (+ pending ML-ADR-0008+) | **Planned, gated on the pending ADR.** Never run in CI or the 8 GB dev loop, never packaged; outputs obey L4 |
+| `eval/` | SwiftPM `LumineEvalMetrics` + `lumine-eval`: 200-frame parity red lines (KL / MAE / Jaccard), throughput & thermal gates | 0007 | Metric logic unit-tested in CI; real 9B runs only on ≥36 GB Macs |
 | `prompts/` | Game-semantic system prompt templates | 0001 (license), 0002 (immutability) | Host-side prompt policy lives in MO-ADR-0006 |
-| `packaging/` | Static build, `codesign`, cdhash extraction, `manifest.json`/`index.json` generation, Ed25519 signing scripts | 0004, 0006 | Never contains private keys |
-| `scripts/` | Dev/CI helper scripts | 0007 | Offline, stdlib-only |
+| `packaging/` | `ed25519-tool/` (SwiftPM + CryptoKit) and POSIX-shell scripts: static build, `codesign`, cdhash extraction, `manifest.json`/`index.json` generation, Ed25519 signing/verification | 0004, 0006 | Never contains private keys |
+| `scripts/` | Dev/CI helper scripts (e.g. clean-room check) | 0007 | POSIX shell, offline, no Python |
 | `.github/workflows/` | CI + release pipeline | 0007 | Signing job gated by protected Environment |
 
 ---
@@ -135,10 +136,12 @@ Most directories are **planned**; create them only when the owning ADR work star
   Weight dir layout: `<ModelRoot>/<modelId>-<revision>-<quant>/` with `config.json`, `tokenizer.json`,
   `preprocessor_config.json`, `*.safetensors`, `action_dfa.bin`, `weights.sha256`.
 
-### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005) — applies to `server-swift/`, `proto-python/`
+### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005) — applies to `server-swift/` and the M3 benchmark gate
 
-- **Gate first:** before any Swift engine rewrite, the first M3 Issue runs a 1–2 day `proto-python/`
-  (`mlx-vlm`) benchmark on a rented M3/M4 Max ≥36 GB Mac. **Go** = with a 30 fps 3D game co-running, at
+- **Gate first:** before any Swift engine rewrite, the first M3 Issue runs a 1–2 day benchmark on a rented
+  M3/M4 Max ≥36 GB Mac. ML-ADR-0005 currently specifies `proto-python/` (`mlx-vlm`); a pending
+  ML-ADR-0008+ proposes a minimal Swift `mlx-swift-lm` runner instead — use whichever the ADRs say when
+  M3 starts. **Go** thresholds are unchanged either way: with a 30 fps 3D game co-running, at
   448p/540p: action step **P50 ≤ 450 ms, P95 ≤ 600 ms**, game 1% low **≥ 24 FPS**, peak memory
   **≤ 11.5 GB, zero swap** (24 GB simulated). If 448p > 700 ms, local mode is scoped to slow-paced play.
 - **KV:** the 8 full-attention layers stay **BF16** in a custom **`SlideableMRoPEKVCache`** (range slicing +
@@ -162,23 +165,46 @@ Most directories are **planned**; create them only when the owning ADR work star
 
 ## 4. Environment & CI Constraints (ML-ADR-0007)
 
-- **Local dev box: Apple M2, 8 GB RAM, Swift 6.4+, Python 3.9 (stdlib).** **GitHub macOS arm64 runner: ~7 GB RAM.**
+- **Local dev box: Apple M2, 8 GB RAM, Swift 6.4+.** **GitHub macOS arm64 runner: ~7 GB RAM.**
   Neither can run the 9B model. Design every M1/M2 artifact to build and test there.
-- **Zero external dependencies, offline-runnable:** M1/M2 code, `mock/`, `contract/conformance/`,
-  `packaging/`, `scripts/` must need no network and no third-party packages (SwiftPM with no remote deps;
-  Python stdlib only). Python must run on **3.9**: no `match`, no runtime `X | Y` unions, no `tomllib`.
-  Exceptions: `proto-python/` (`mlx-vlm`) and real-model `eval/` runs, which are cloud-only.
+
+> [!IMPORTANT]
+> **Swift-First Mainline.** The M1/M2 mainline — `mock/`, `contract/conformance/`, `eval/`, `packaging/`
+> (incl. `ed25519-tool/`), `scripts/`, and CI — is **100% SwiftPM + POSIX shell**. No Python in daily dev or
+> CI, and **no `.py` files** in those directories. Python is confined to cloud-only offline work
+> (`tools/offline-convert/`; `proto-python/` until replaced); that scoping, and swapping the M3 gate to Swift,
+> is tracked by a pending ML-ADR-0008+ amending ML-ADR-0005 / ML-ADR-0007.
+
+- **Zero external dependencies, offline-runnable:** every mainline SwiftPM package uses swift-tools 6.0+,
+  macOS 14+, Apple SDK modules only (`Foundation`, `Darwin`, `CryptoKit`), **no remote package
+  dependencies**; shell scripts use only stock macOS tools (`shasum`, `codesign`, `jq`, …). Nothing may need
+  the network.
 - The **distributable mock** goes through the same codesign/cdhash chain as the real server (ML-ADR-0004 M2
-  test), so it must be a native arm64 executable; Python stays in dev tooling.
-- **Repo CI:** SwiftPM build, `codesign -s - --options runtime` smoke, conformance suite, and SASH
+  test), so it is a native arm64 SwiftPM executable.
+- **Repo CI** (pure Swift, no `python3`): clean-room check; SwiftPM build + `swift test` for `mock/`,
+  `contract/conformance/`, `eval/`, `packaging/ed25519-tool/`; `codesign -s - --options runtime` smoke;
+  `lumine-conformance` against the built mock; packaging tamper tests; fixture export. M3 adds SASH
   compression/eviction unit tests on a **tiny random-weight model** of the same architecture.
+
+  ```sh
+  bash scripts/check-clean-room.sh
+  swift test --package-path contract/conformance
+  swift run  --package-path contract/conformance lumine-conformance --validate-schemas-only --contract-dir contract
+  swift build --package-path mock -c release && swift test --package-path mock
+  swift run  --package-path contract/conformance lumine-conformance \
+    --server-bin mock/.build/release/macover-lumine-mock-server --fixtures-dir contract/fixtures
+  swift test --package-path packaging/ed25519-tool
+  bash packaging/test-packaging.sh --binary mock/.build/release/macover-lumine-mock-server
+  bash contract/export_fixtures.sh /tmp/ci-vendor-export
+  swift test --package-path eval
+  ```
 - **9B benchmarks / 200-frame parity:** only on cloud/self-hosted **≥36 GB** Macs, manual or nightly.
 - **Parity red lines** (`eval/`, must pass before an M3 release):
 
 | Check | Threshold |
 |-------|-----------|
-| Swift CPU preprocessing vs Python `AutoProcessor` | `max_abs == 0` (or ≤ 1 LSB float); first-token KL < 0.005 |
-| Swift BF16 vs PyTorch BF16 | first-action Top-1 ≥ 99.0%; mean KL < 0.02; after 150 steps (3 compressions + 30 evictions w/ FP32 `spinBack`) zero NaN/Inf and KL < 0.03 vs full recompute |
+| Swift CPU preprocessing vs Python `AutoProcessor` (golden refs generated offline) | `max_abs == 0` (or ≤ 1 LSB float); first-token KL < 0.005 |
+| Swift BF16 vs PyTorch BF16 (golden refs generated offline) | first-action Top-1 ≥ 99.0%; mean KL < 0.02; after 150 steps (3 compressions + 30 evictions w/ FP32 `spinBack`) zero NaN/Inf and KL < 0.03 vs full recompute |
 | AWQ `mixed_4_6` vs BF16 | 100% grammar-valid actions; 6-slice key Jaccard ≥ 0.90; mouse `dx/dy` MAE ≤ 8 px, cosine ≥ 0.96 |
 | Soak / thermal | 1000 steps zero leaks; 15 min co-running a game, throughput decay ≤ 20% on Max MBP |
 
@@ -225,8 +251,9 @@ Before declaring any task done, confirm each item and report what you ran:
 3. **No secrets or weights staged:** `git diff --cached --name-only` has no weights, keys, tokens, or large
    binaries; no token ever appears in argv, env, or logs.
 4. **Invariants intact:** §3 rules unchanged unless an ADR changed them; exit codes and handshake match `contract/`.
-5. **Builds & tests offline on 8 GB:** where present, `swift build` / `swift test`, the conformance suite against
-   `mock/`, and `python3 -m unittest` on Python 3.9 all pass without network.
+5. **Builds & tests offline on 8 GB:** where present, `swift build` / `swift test --package-path` for `mock/`,
+   `contract/conformance/`, `eval/`, `packaging/ed25519-tool/`, plus `lumine-conformance` against `mock/` and
+   the shell self-tests, all pass without network; no `.py` file or `python3` call entered the mainline.
 6. **Files actually tracked:** new fixtures are not swallowed by [.gitignore](.gitignore) (`git status --ignored`).
 7. **Docs consistent:** relative links resolve; README / AGENTS.md / ADRs do not contradict each other.
 8. **Commit hygiene:** Conventional Commit message; nothing pushed.
@@ -242,3 +269,5 @@ Before declaring any task done, confirm each item and report what you ran:
 - Exit code for a missing/malformed stdin token, and whether `/reset` bypasses the 409 slot while `busy`,
   are unspecified.
 - Where weight-shard fields live in `manifest.json` vs `index.json` (ML-ADR-0004 example vs ML-ADR-0006).
+- Swift-First Mainline vs ML-ADR-0005's `proto-python/` gate and Python scope in ML-ADR-0007: pending
+  ML-ADR-0008+. M1/M2 is already Swift-only; M3 gate and `tools/offline-convert/` work waits on that ADR.
