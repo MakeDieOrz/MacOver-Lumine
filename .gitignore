@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Swift / Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace/xcuserdata/
+xcuserdata/
+
+# Python (proto-python / eval dev-only)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Model weights & large local artifacts (NEVER commit weights)
+models/
+*.safetensors
+*.gguf
+*.mlpackage/
+*.mlmodelc/
+*.metallib
+*.npz
+execution_data/
+*.jsonl
+
+# Staging / signing secrets
+*.key
+*.pem
+.staging/
+dist/
