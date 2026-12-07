@@ -18,7 +18,7 @@ Per `ML-ADR-0001` (Rule L3 & L5):
    - Regenerate `contract/fixtures/manifest.json` if any fixture changed.
    - Run the offline validation suite:
      ```bash
-     python3 contract/conformance/run_conformance.py --validate-schemas-only
+     swift run --package-path contract/conformance lumine-conformance --validate-schemas-only --contract-dir contract
      ```
    - Merge to `main` and tag `contract-vX` (or `contract-vX.Y` for backward-compatible minor additions).
 
