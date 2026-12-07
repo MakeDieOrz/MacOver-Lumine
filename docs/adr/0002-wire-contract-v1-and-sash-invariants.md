@@ -5,7 +5,7 @@
 - **归属仓库**：`MakeDieOrz/MacOver-Lumine`
 - **里程碑**：M1: Remote Loop & Safe Execution
 - **关联 ADR**：[ML-ADR-0001](0001-repo-boundary-and-license.md)、[ML-ADR-0003](0003-process-lifecycle-and-ipc.md)、`ML-ADR-0005`（[#5](https://github.com/MakeDieOrz/MacOver-Lumine/issues/5)）、`MO-ADR-0001`（[MacOver#134](https://github.com/MakeDieOrz/MacOver/issues/134)）、`MO-ADR-0006`（[MacOver#139](https://github.com/MakeDieOrz/MacOver/issues/139)）
-- **后续补充提案**：[ML-ADR-0009 (#9)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/9)（`action_only`/`decoder_policy`、`/reset` 冲突语义与错误体规范）、[ML-ADR-0010 (#10)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/10)（`contract/schemas/` 规范路径与 Prompt SHA-256 冻结契约）
+- **后续补充**：[ML-ADR-0009](0009-wire-ipc-edge-semantics.md)（`action_only`/`decoder_policy`、`/reset` 冲突语义与错误体规范）、[ML-ADR-0010](0010-manifest-weights-signature-envelope-and-prompt-contract.md)（`contract/schemas/` 规范路径与 Prompt SHA-256 冻结契约）
 
 ## 背景（Context）
 项目跳过独立 M0 阶段、直接从 M1 起步，要求 `MacOver` 从 Day 1 起就能同时连接「远端原版 Lumine 2 服务端」与「后续本地 MLX 服务端 / Mock 回放服务端」。同时，源码审计 `LumineResearch/Lumine2`（`server/sash/server.py`、`client/lumine2_client/model/client.py`）发现多个若违反就会导致模型直接崩溃或能力雪崩的隐性不变量。
@@ -25,7 +25,7 @@
    - **特殊 Token 与停止符**：`STOP_IDS = [248078 (<|action_end|>), 248046 (<|im_end|>)]`（不可直接沿用 `config.json` 的 `eos_token_id=248044`）；服务端需维护 `pending_close`/`pending_tail` 账本对齐。
    - **时序契约**：`OBS_FPS = 5`（200ms 帧节拍），`ACTION_FPS = 30`（每轮输出 `dx dy wheel` 与 6 组 `33.3ms` 按键切片；本地降频时**严禁拉伸切片时长**）。
    - **Loading 防失忆参数**：原版服务端默认 `--idle-reset-secs 10`；客户端冻结 Loading 帧可能超过 10–25 秒，因此对接原版或本地服务端均要求 `--idle-reset-secs 3600`（由客户端显式 `/reset` 接管生命周期）。
-3. **版本协商**：`protocolVersion` 遵循 SemVer，主版本必须一致、次版本向后兼容（两段式 `"1.0"` 与三段式 `"1.0.0"` 规范化规则由 [ML-ADR-0009 (#9)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/9) 进一步细化）。
+3. **版本协商**：`protocolVersion` 遵循 SemVer，主版本必须一致、次版本向后兼容（两段式 `"1.0"` 与三段式 `"1.0.0"` 规范化规则见 [ML-ADR-0009](0009-wire-ipc-edge-semantics.md)）。
 4. **Mock 回放服（`mock/`）**：基于 `contract/fixtures/` 提供零算力确定性回放服务端（原生 arm64 SwiftPM 可执行文件 `macover-lumine-mock-server`），供 8GB M2 开发机与宿主 CI 使用。
 
 ## 后果与权衡（Consequences）

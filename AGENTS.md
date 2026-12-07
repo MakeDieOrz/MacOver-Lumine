@@ -4,8 +4,8 @@ This file is the working constitution for **every contributor, human or coding a
 `MakeDieOrz/MacOver-Lumine`. Read it fully before changing anything.
 
 > [!IMPORTANT]
-> **Normative source order:** frozen `docs/adr/NNNN-<slug>.md` files → ADR Issues
-> [#1–#7](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr) (while
+> **Normative source order:** frozen `docs/adr/NNNN-<slug>.md` files (`0001–0004`, `0007–0011`) → ADR Issues
+> [#5–#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr) (while
 > `adr:proposed`) → this file. AGENTS.md is a digest. If it disagrees with an ADR, the ADR wins
 > and this file must be fixed in the same PR. Never "fix" an ADR invariant in code without an ADR change.
 
@@ -41,33 +41,37 @@ Most directories are **planned**; create them only when the owning ADR work star
 |------|------|---------------|-------|
 | `docs/adr/` | Frozen accepted ADRs `NNNN-<slug>.md` | all | Process: [docs/adr/README.md](docs/adr/README.md) |
 | `docs/compliance/` | Upstream license audit, third-party inventory | 0001 | Feeds [NOTICE](NOTICE) |
-| `contract/` | **Single source of truth:** `openapi.yaml`, JSON Schemas (handshake, stderr events, exit codes, `manifest`/`index`, weight shards), CC0 `fixtures/`, `conformance/` SwiftPM suite (`lumine-conformance`) | 0002, 0003, 0004, 0006 | Fixtures are CC0; everything else Apache-2.0 |
-| `mock/` | SwiftPM zero-compute deterministic replay server (`macover-lumine-mock-server`) built from `contract/fixtures/` | 0002, 0003, 0004 | Must pass the full conformance suite; is the **first packaged module in M2** |
-| `server-swift/` | SwiftPM: `LumineSASHCore` + `macover-lumine-server` on `ml-explore/mlx-swift-lm` | 0005 | The only end-user inference artifact |
-| `proto-python/` | `mlx-vlm` M3 benchmark prototype, as ML-ADR-0005 currently reads | 0005 | **Cloud/dev-only. Never packaged, signed, or distributed.** Slated for replacement by a minimal Swift `mlx-swift-lm` benchmark gate (pending ML-ADR-0008+); do not create or grow it before that ADR is decided |
-| `tools/offline-convert/` | Cloud-only Python: AWQ weight conversion, `action_dfa.bin` export, one-time PyTorch golden-reference generation | 0005, 0006, 0007 (+ pending ML-ADR-0008+) | **Planned, gated on the pending ADR.** Never run in CI or the 8 GB dev loop, never packaged; outputs obey L4 |
-| `eval/` | SwiftPM `LumineEvalMetrics` + `lumine-eval`: 200-frame parity red lines (KL / MAE / Jaccard), throughput & thermal gates | 0007 | Metric logic unit-tested in CI; real 9B runs only on ≥36 GB Macs |
-| `prompts/` | Game-semantic system prompt templates | 0001 (license), 0002 (immutability) | Host-side prompt policy lives in MO-ADR-0006 |
-| `packaging/` | `ed25519-tool/` (SwiftPM + CryptoKit) and POSIX-shell scripts: static build, `codesign`, cdhash extraction, `manifest.json`/`index.json` generation, Ed25519 signing/verification | 0004, 0006 | Never contains private keys |
-| `scripts/` | Dev/CI helper scripts (e.g. clean-room check) | 0007 | POSIX shell, offline, no Python |
-| `.github/workflows/` | CI + release pipeline | 0007 | Signing job gated by protected Environment |
+| `contract/` | **Single source of truth:** `openapi.yaml`, JSON Schemas in `contract/schemas/` (`health`, `chat-completions`, `handshake`, `stderr`, `exit-codes`, `manifest`/`index`, `signature-envelope`, `public-keys`, weight shards), CC0 `fixtures/`, `conformance/` SwiftPM suite (`lumine-conformance`) | 0002, 0003, 0004, 0006, 0009, 0010 | Fixtures are CC0; everything else Apache-2.0 |
+| `mock/` | SwiftPM zero-compute deterministic replay server (`macover-lumine-mock-server`) built from `contract/fixtures/` | 0002, 0003, 0004, 0009 | Must pass the full conformance suite; is the **first packaged module in M2** |
+| `server-swift/` | SwiftPM: `LumineSASHCore` + `macover-lumine-server` on `ml-explore/mlx-swift-lm` | 0005, 0008 | The only end-user inference artifact; includes minimal M3 Swift benchmark gate |
+| `tools/offline-convert/` | Cloud-only Python: AWQ `mixed_4_6` weight conversion, `action_dfa.bin` export, one-time PyTorch golden-reference generation | 0005, 0006, 0007, 0008 | **Planned for M3 offline use only.** Never run in CI or the 8 GB dev loop, never packaged; outputs obey L4 (`proto-python/` retired by `ML-ADR-0008`) |
+| `eval/` | SwiftPM `LumineEvalMetrics` + `lumine-eval`: 200-frame parity red lines (KL / MAE / Jaccard), throughput & thermal gates | 0007, 0008, 0011 | Metric logic unit-tested in CI; real 9B runs only on ≥36 GB Macs (no commercial screenshots in Git) |
+| `prompts/` | Game-semantic system prompt templates & SHA-256 freeze schema | 0001, 0002, 0010 | Host-side prompt policy lives in MO-ADR-0006 |
+| `packaging/` | `ed25519-tool/` (SwiftPM + CryptoKit) and POSIX-shell scripts: static build, `codesign`, cdhash extraction, `manifest.json`/`index.json` generation, Ed25519 signing/verification | 0004, 0006, 0010 | Never contains private keys |
+| `scripts/` | Dev/CI helper scripts (`check-clean-room.sh` incl. Swift-first `.py` guard) | 0001, 0007, 0008 | POSIX shell, offline, no Python |
+| `.github/workflows/` | CI + protected `release-signing` pipeline | 0004, 0007, 0008, 0010 | Signing job gated by protected Environment |
 
 ---
 
 ## 3. Non-Negotiable Protocol & Runtime Invariants
 
-### 3.1 Wire v1 & SASH (ML-ADR-0002) — applies to `mock/`, `server-swift/`, `contract/`
+### 3.1 Wire v1 & SASH (ML-ADR-0002, ML-ADR-0009) — applies to `mock/`, `server-swift/`, `contract/`
 
 **Endpoints** (HTTP-compatible with upstream LumineResearch/Lumine2 — Endpoint-First):
 
 - `GET /health` → required `reasoning` (bool), `force_thinking_steps` (int), `action_window_frames` (int),
   `max_len` (int), `reasoning_history_rounds` (int, required when `reasoning=true`); optional
-  `modelId`, `revision`, `quant`, `protocolVersion`, `capabilities`.
-- `POST /reset` → clears session KV/GDN caches and reasoning history.
+  `modelId`, `revision`, `quant`, `protocolVersion`, `capabilities`. Local subprocess enforces Bearer auth
+  (`401`) across `/health`, `/reset`, and `/v1/chat/completions` (`ML-ADR-0009`).
+- `POST /reset` → clears session KV/GDN caches and reasoning history (returns `409 Conflict` while busy;
+  hosts cancel/wait for slot release before calling `/reset` — `ML-ADR-0009`).
 - `POST /v1/chat/completions` → **single concurrency slot; a concurrent request gets HTTP `409 Conflict`**.
-  Supports `action_only` and `include_reasoning_context`. In reasoning mode the response **must**
-  include `reasoning_context.history`, with images as `image_ref` placeholders.
-- `protocolVersion` is SemVer: major must match, minor is backward compatible.
+  Supports `action_only` (returns `decoder_policy`; returns `409 ActionOnlyViolation` if called over
+  non-empty reasoning history without `/reset` — `ML-ADR-0009`) and `include_reasoning_context`. In
+  reasoning mode the response **must** include `reasoning_context.history`, with images as `image_ref`
+  placeholders. Error responses use `{"detail": "..."}` (compatible with OpenAI `{"error": ...}`).
+- `protocolVersion` is SemVer (`MAJOR.MINOR` normalized to `MAJOR.MINOR.0`): major must match, minor is
+  backward compatible (`ML-ADR-0009`).
 
 **SASH invariants** (breaking any of these collapses model quality or wipes the cache):
 
@@ -86,15 +90,18 @@ Most directories are **planned**; create them only when the owning ADR work star
 6. **Idle reset:** servers run with `--idle-reset-secs 3600` (upstream default 10 s would forget during
    frozen Loading frames); the client owns lifecycle via explicit `/reset`.
 
-### 3.2 Subprocess IPC & Lifecycle (ML-ADR-0003) — applies to `mock/` and `server-swift/` identically
+### 3.2 Subprocess IPC & Lifecycle (ML-ADR-0003, ML-ADR-0009) — applies to `mock/` and `server-swift/` identically
 
-- **Secrets:** the Bearer token arrives on **stdin line 1 only**; the host keeps stdin open. **Never** accept
-  tokens via argv or environment variables, and never log them.
+- **Secrets:** the Bearer token arrives on **stdin line 1 only** (≤ 4096 bytes, non-blank); missing,
+  empty, or EOF before line 1 exits **`2`** with nothing on stdout and no token logged (`ML-ADR-0009`).
+  The host keeps stdin open. **Never** accept tokens via argv or environment variables, and never log them.
 - **Orphan prevention:** **stdin EOF ⇒ immediate graceful exit (code 0)** — primary mechanism. Add
-  `kqueue` `EVFILT_PROC` / `NOTE_EXIT` on the host PID as the second safeguard. Do not rely on
-  `--parent-pid` polling.
-- **Transport:** prefer a **Unix Domain Socket inside a host-private `0700` directory**; fallback TCP
-  `127.0.0.1:0` (host hides the port via PlayTools — MO-ADR-0002). Never bind non-loopback.
+  `kqueue` `EVFILT_PROC` / `NOTE_EXIT` on the host PID as the second safeguard (handling `ESRCH` /
+  `getppid() == 1` startup race by exiting `0` cleanly — `ML-ADR-0009`). Do not rely on `--parent-pid`
+  polling.
+- **Transport:** prefer a **Unix Domain Socket inside a host-private `0700` directory** (`sun_path ≤ 103`
+  UTF-8 bytes; longer paths fail fast with exit `2` — `ML-ADR-0009`); fallback TCP `127.0.0.1:0` (host
+  hides the port via PlayTools — MO-ADR-0002). Never bind non-loopback (exit `2`).
 - **Ready handshake:** once listening, print **exactly one line** of JSON to stdout, nothing else on stdout:
   `{"ready":true,"port":<int|null>,"unixSocket":"<path|null>","protocolVersion":"1.0","pid":<int>}`
 - **Logs:** JSON Lines on **stderr** with `ts`, `level`, `event`, `turn`, `latencyMs`; model-loading
@@ -113,37 +120,42 @@ Most directories are **planned**; create them only when the owning ADR work star
 | `5` | Memory precheck failed / OOM |
 | `6` | Unrecoverable Metal / inference engine error |
 
-### 3.3 Ad-hoc + Ed25519 Trust Model (ML-ADR-0004, ML-ADR-0006) — applies to `packaging/`, release CI
+### 3.3 Ad-hoc + Ed25519 Trust Model (ML-ADR-0004, ML-ADR-0006, ML-ADR-0010) — applies to `packaging/`, release CI
 
 - **No Developer ID, no notarization, no `.app` wrapper.** Ship a plain, append-only versioned directory
   `versions/<ver>/`; never mutate a published version in place.
 - `macover-lumine-server` is a **single statically linked arm64 executable** (static `mlx-swift`, **no
   bundled custom `.dylib`**), signed with **`codesign -s - --options runtime`**. CI must smoke-test Metal JIT
   under hardened runtime.
-- **`mlx.metallib` TOCTOU guard:** its SHA-256 is a compile-time constant inside the binary (covered by
-  cdhash); the server verifies the file **before loading** and exits **`4`** on mismatch.
-- **Ed25519-signed `manifest.json` / `index.json`** (`.sig` files). `manifest.json` carries `id`, `version`,
-  `protocolVersion`, `minHostVersion`, `arch`, `keyId`, `metallibSha256`, `executables[{path,cdhash}]`,
-  `files[{path,sha256,size,mode}]`. `index.json` carries versions, URLs, `revoked` (by `version` / `cdhash` /
-  `keyId`), and `notAfter`. The host pins **`[current, next]`** public keys; rotate by publishing a
-  `current`-signed index announcing `next`, then switch after a grace period.
+- **`mlx.metallib` TOCTOU guard:** stored at `bin/mlx.metallib` in `versions/<ver>/` (`0644`); its
+  SHA-256 is a compile-time constant inside the binary (covered by cdhash); the server verifies the file
+  **before loading** and exits **`4`** on mismatch (`metallibSha256` may be `null` in M2 mock manifests —
+  `ML-ADR-0010`).
+- **Ed25519-signed `manifest.json` / `index.json`** (`.sig` JSON envelopes `{algorithm:"ed25519",keyId,signature}`
+  over exact raw JSON bytes — `ML-ADR-0010`). All schemas live under `contract/schemas/`. `manifest.json`
+  carries `id`, `version`, `protocolVersion`, `minHostVersion`, `arch`, `keyId`, `metallibSha256`,
+  `executables[{path,cdhash}]`, `files[{path,sha256,size,mode}]`. `index.json` carries `versions`
+  (`channel` in `["stable","beta","mock"]`), `revoked` (by `versions`/`cdhashes`/`keyIds`), `notAfter`,
+  `publicKeys`, and primary `weights[]` (`ML-ADR-0010`). The host pins **`[current, next]`** public keys;
+  rotate by publishing a `current`-signed index announcing `next`, then switch after a grace period.
 - Private signing keys live **only** in a protected GitHub Environment with manual approval.
 - Threat model covers network/supply-chain tampering, the sandboxed game process, and corruption — **not**
   same-user local malware. Don't add complexity aimed at the latter without an ADR.
 - **Weights are decoupled:** the server reads weights only from host-injected `--model-dir <path>`, never
-  from `versions/<ver>/`. The weight list (`modelId`, pinned HF `revision` commit SHA, min memory, per-shard
-  SHA-256, `ActionDFA` table hash) ships inside the signed manifest/index. Hash failure ⇒ exit `3`.
-  Weight dir layout: `<ModelRoot>/<modelId>-<revision>-<quant>/` with `config.json`, `tokenizer.json`,
-  `preprocessor_config.json`, `*.safetensors`, `action_dfa.bin`, `weights.sha256`.
+  from `versions/<ver>/`. The weight list (`modelId`, pinned HF `revision` commit SHA, `quant` = `mixed_4_6`,
+  `dirName`, min memory, per-shard SHA-256, `ActionDFA` table hash) ships primarily in signed `index.json`
+  (`manifest.json.weights[]` optional pinning). Hash failure ⇒ exit `3`. Canonical weight dir layout:
+  `<ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/` (e.g. `Lumine2-64536d01-mixed_4_6/`) with
+  `config.json`, `tokenizer.json`, `preprocessor_config.json`, `*.safetensors`, `action_dfa.bin`,
+  `weights.sha256` (`ML-ADR-0010`).
 
-### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005) — applies to `server-swift/` and the M3 benchmark gate
+### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005, amended by ML-ADR-0008) — applies to `server-swift/` and the M3 benchmark gate
 
-- **Gate first:** before any Swift engine rewrite, the first M3 Issue runs a 1–2 day benchmark on a rented
-  M3/M4 Max ≥36 GB Mac. ML-ADR-0005 currently specifies `proto-python/` (`mlx-vlm`); a pending
-  ML-ADR-0008+ proposes a minimal Swift `mlx-swift-lm` runner instead — use whichever the ADRs say when
-  M3 starts. **Go** thresholds are unchanged either way: with a 30 fps 3D game co-running, at
-  448p/540p: action step **P50 ≤ 450 ms, P95 ≤ 600 ms**, game 1% low **≥ 24 FPS**, peak memory
-  **≤ 11.5 GB, zero swap** (24 GB simulated). If 448p > 700 ms, local mode is scoped to slow-paced play.
+- **Gate first:** before any Swift engine rewrite, the first M3 Issue runs a 1–2 day minimal pure-Swift
+  `mlx-swift-lm` benchmark on a rented M3/M4 Max ≥36 GB Mac (`ML-ADR-0008` supersedes `proto-python/`).
+  **Go** thresholds: with a 30 fps 3D game co-running, at 448p/540p: action step **P50 ≤ 450 ms,
+  P95 ≤ 600 ms**, game 1% low **≥ 24 FPS**, peak memory **≤ 11.5 GB, zero swap** (24 GB simulated). If
+  448p > 700 ms, local mode is scoped to slow-paced play.
 - **KV:** the 8 full-attention layers stay **BF16** in a custom **`SlideableMRoPEKVCache`** (range slicing +
   **FP32 `spinBack`** of the first 64 dims). **No KV quantization** (`QuantizedKVCache` is forbidden).
 - **GDN:** the 24 GDN layers stay `MambaCache` subclasses (keep `CompiledDecodeSegment` fast path); reasoning
@@ -169,11 +181,11 @@ Most directories are **planned**; create them only when the owning ADR work star
   Neither can run the 9B model. Design every M1/M2 artifact to build and test there.
 
 > [!IMPORTANT]
-> **Swift-First Mainline.** The M1/M2 mainline — `mock/`, `contract/conformance/`, `eval/`, `packaging/`
-> (incl. `ed25519-tool/`), `scripts/`, and CI — is **100% SwiftPM + POSIX shell**. No Python in daily dev or
-> CI, and **no `.py` files** in those directories. Python is confined to cloud-only offline work
-> (`tools/offline-convert/`; `proto-python/` until replaced); that scoping, and swapping the M3 gate to Swift,
-> is tracked by a pending ML-ADR-0008+ amending ML-ADR-0005 / ML-ADR-0007.
+> **Swift-First Mainline (`ML-ADR-0008`).** The M1/M2 mainline — `mock/`, `contract/conformance/`, `eval/`,
+> `packaging/` (incl. `ed25519-tool/`), `scripts/`, and `.github/workflows/` — is **100% SwiftPM + POSIX
+> shell**. No Python in daily dev or CI, and **no `.py` files** outside `tools/offline-convert/` (enforced
+> by `scripts/check-clean-room.sh`). Python is confined to cloud-only offline work under
+> `tools/offline-convert/`.
 
 - **Zero external dependencies, offline-runnable:** every mainline SwiftPM package uses swift-tools 6.0+,
   macOS 14+, Apple SDK modules only (`Foundation`, `Darwin`, `CryptoKit`), **no remote package
@@ -260,14 +272,12 @@ Before declaring any task done, confirm each item and report what you ran:
 
 ---
 
-## 6. Known Open Points (do not guess — raise on the ADR Issue)
+## 6. Known Open Points (M3 Proposed ADRs)
 
-- `contract/` schema file layout: ML-ADR-0002 names `contract/manifest.schema.json`, its acceptance criteria
-  name `contract/schemas/`.
-- Weight-dir example `Lumine2-mlx-mixed4_6/` omits `<revision>` from `<modelId>-<revision>-<quant>`;
-  quant token spelling `mixed_4_6` vs `mixed4_6` is unsettled.
-- Exit code for a missing/malformed stdin token, and whether `/reset` bypasses the 409 slot while `busy`,
-  are unspecified.
-- Where weight-shard fields live in `manifest.json` vs `index.json` (ML-ADR-0004 example vs ML-ADR-0006).
-- Swift-First Mainline vs ML-ADR-0005's `proto-python/` gate and Python scope in ML-ADR-0007: pending
-  ML-ADR-0008+. M1/M2 is already Swift-only; M3 gate and `tools/offline-convert/` work waits on that ADR.
+All M1/M2 contract, IPC, packaging, toolchain, and eval metric ambiguities have been resolved and frozen in
+`ML-ADR-0008`–`0011`. The remaining `adr:proposed` decisions wait on M3 cloud-Mac execution:
+
+- **#5 (`ML-ADR-0005`)**: Pure-Swift `mlx-swift-lm` ≥36 GB cloud-Mac Go/No-Go benchmark gate (updated per
+  `ML-ADR-0008` before freezing).
+- **#6 (`ML-ADR-0006`)**: First AWQ `mixed_4_6` weight conversion, HuggingFace pinned revision publication,
+  and `action_dfa.bin` SHA-256 verification (aligned with `ML-ADR-0010` directory naming).

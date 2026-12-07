@@ -5,7 +5,7 @@
 - **归属仓库**：`MakeDieOrz/MacOver-Lumine`
 - **里程碑**：M2: Host Productization & ExternalRuntime
 - **关联 ADR**：[ML-ADR-0003](0003-process-lifecycle-and-ipc.md)、`ML-ADR-0006`（[#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues/6)）、`MO-ADR-0002`（[MacOver#135](https://github.com/MakeDieOrz/MacOver/issues/135)）、`MO-ADR-0008`（[MacOver#141](https://github.com/MakeDieOrz/MacOver/issues/141)）
-- **后续补充提案**：[ML-ADR-0010 (#10)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/10)（Ed25519 `.sig` 信封 Schema、`bin/mlx.metallib` 路径与可空性、`index.json` vs `manifest.json` 权重归属与 `channel` 枚举对齐）
+- **后续补充**：[ML-ADR-0010](0010-manifest-weights-signature-envelope-and-prompt-contract.md)（Ed25519 `.sig` 信封 Schema、`bin/mlx.metallib` 路径与可空性、`index.json` vs `manifest.json` 权重归属与 `channel` 枚举对齐）
 
 ## 背景（Context）
 `MacOver` 与 `MacOver-Lumine` 均**没有 Apple Developer ID**，Release 构建全部采用 **Ad-hoc 自签（`codesign -s -`）**，无法经过 Apple 公证（Notarization）与 Staple。因此不能套用依赖 Developer ID Team ID 固定和 Gatekeeper staple 的安全模型，必须重新梳理无 Developer ID 下的真实威胁边界并设计闭环校验链路。
@@ -44,10 +44,10 @@
 - **代价**：宿主机与模块均为 ad-hoc 签名时，每次**宿主机版本升级**都会重置 macOS TCC（录屏/辅助功能）授权，需宿主机提供引导 UI（模块单独升级不会重置宿主 TCC）。
 
 ## 实现与验证索引（Implementation & Verification）
-- 契约 Schema：[contract/schemas/manifest.schema.json](../../contract/schemas/manifest.schema.json)、[contract/schemas/index.schema.json](../../contract/schemas/index.schema.json)。
+- 契约 Schema：[contract/schemas/manifest.schema.json](../../contract/schemas/manifest.schema.json)、[contract/schemas/index.schema.json](../../contract/schemas/index.schema.json)、[contract/schemas/signature-envelope.schema.json](../../contract/schemas/signature-envelope.schema.json)、[contract/schemas/public-keys.schema.json](../../contract/schemas/public-keys.schema.json)。
 - Ed25519 签名与防篡改校验工具（零外部依赖 SwiftPM + `CryptoKit` + `O_NOFOLLOW`）：[packaging/ed25519-tool/Package.swift](../../packaging/ed25519-tool/Package.swift)、[packaging/ed25519-tool/Sources/Ed25519ToolCore/Ed25519Operations.swift](../../packaging/ed25519-tool/Sources/Ed25519ToolCore/Ed25519Operations.swift)、[packaging/ed25519-tool/Sources/Ed25519ToolCore/SecureFS.swift](../../packaging/ed25519-tool/Sources/Ed25519ToolCore/SecureFS.swift)、[packaging/ed25519-tool/Sources/Ed25519ToolCore/CodesignVerifier.swift](../../packaging/ed25519-tool/Sources/Ed25519ToolCore/CodesignVerifier.swift)。
 - 打包与自测脚本：[packaging/package-runtime.sh](../../packaging/package-runtime.sh)、[packaging/test-packaging.sh](../../packaging/test-packaging.sh)。
-- CI 流水线：[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)（包含 `codesign -s - --options runtime` 实时握手冒烟与 `test-packaging.sh --binary` 端到端测试）。
+- CI 与发布流水线：[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)、[`.github/workflows/release.yml`](../../.github/workflows/release.yml)（包含 `codesign -s - --options runtime` 实时握手冒烟、`test-packaging.sh --binary` 端到端测试及受保护 `release-signing` 签名发布）。
 
 ## 验收标准（Acceptance Criteria）
 - [x] `packaging/` 完成 arm64 二进制打包（无自定义 `.dylib`）、`codesign -s - --options runtime`、提取 40 位十六进制 `cdhash`、生成与 `contract/schemas/` 一致的 `manifest.json` + `index.json` 与 Ed25519 签名/验签脚本（`ed25519-tool` 3/3 单测 + `packaging/test-packaging.sh --binary mock/.build/release/macover-lumine-mock-server` 11/11 全通过，含字节篡改/未跟踪文件/符号链接/过期 `notAfter`/吊销 `cdhash`+`keyId`+`version`/错误公钥全部拒绝）。

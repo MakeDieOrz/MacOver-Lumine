@@ -3,7 +3,7 @@
 > 本文为 [AGENTS.md](AGENTS.md) 的完整中文对照版，适用于 `MakeDieOrz/MacOver-Lumine` 的**每一位人类贡献者与编码 Agent**。在修改任何内容前，请先完整阅读。
 
 > [!IMPORTANT]
-> **规范真源优先级：** 已冻结的 `docs/adr/NNNN-<slug>.md` 文件 → 处于 `adr:proposed` 阶段的 ADR Issues（[#1–#7](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr)）→ `AGENTS.md` / 本对照版。`AGENTS.md` 属于摘要；若其与 ADR 冲突，以 ADR 为准，且必须在同一 PR 中同步修正 `AGENTS.md`（及本中文对照版）。严禁在未修改 ADR 的前提下直接在代码里“修正”某条 ADR 不变量。
+> **规范真源优先级：** 已冻结的 `docs/adr/NNNN-<slug>.md` 文件（`0001–0004`、`0007–0011`）→ 处于 `adr:proposed` 阶段的 ADR Issues（[#5–#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr)）→ `AGENTS.md` / 本对照版。`AGENTS.md` 属于摘要；若其与 ADR 冲突，以 ADR 为准，且必须在同一 PR 中同步修正 `AGENTS.md`（及本中文对照版）。严禁在未修改 ADR 的前提下直接在代码里“修正”某条 ADR 不变量。
 
 ---
 
@@ -32,29 +32,28 @@
 |------|----------|----------|------|
 | `docs/adr/` | 已定稿冻结的 ADR `NNNN-<slug>.md` | 全部 | 流程：[docs/adr/README.md](docs/adr/README.md) |
 | `docs/compliance/` | 上游许可证审计、第三方清单 | 0001 | 为 [NOTICE](NOTICE) 提供依据 |
-| `contract/` | **单一真源：** `openapi.yaml`、JSON Schemas（握手、stderr 事件、退出码、`manifest`/`index`、权重分片）、CC0 `fixtures/`、`conformance/` SwiftPM 套件（`lumine-conformance`） | 0002, 0003, 0004, 0006 | Fixtures 为 CC0；其余为 Apache-2.0 |
-| `mock/` | 基于 `contract/fixtures/` 的 SwiftPM 零算力确定性回放服务端（`macover-lumine-mock-server`） | 0002, 0003, 0004 | 须通过全量 conformance 套件；是 **M2 首个打包验证模块** |
-| `server-swift/` | SwiftPM：`LumineSASHCore` + `macover-lumine-server`（基于 `ml-explore/mlx-swift-lm`） | 0005 | 唯一面向终端用户的本地推理制品 |
-| `proto-python/` | ML-ADR-0005 现行文本中的 `mlx-vlm` M3 基准原型 | 0005 | **仅限云端/开发期。严禁打包、签名或分发。** 计划由极简 Swift `mlx-swift-lm` 基准门禁替代（待定 ML-ADR-0008+）；该 ADR 定案前不要新建或扩充 |
-| `tools/offline-convert/` | 仅限云端的 Python：AWQ 权重转换、`action_dfa.bin` 导出、一次性 PyTorch 黄金参考生成 | 0005, 0006, 0007（+ 待定 ML-ADR-0008+） | **规划中，以待定 ADR 为前提。** 绝不进入 CI 或 8 GB 日常开发循环，绝不打包；产物遵守 L4 |
-| `eval/` | SwiftPM `LumineEvalMetrics` + `lumine-eval`：200 帧数值对齐红线（KL / MAE / Jaccard）、吞吐与热稳态门槛 | 0007 | 指标逻辑在 CI 中单测；真 9B 运行仅在 ≥36 GB Mac 执行 |
-| `prompts/` | 游戏语义 System Prompt 模板 | 0001（许可）, 0002（不可变） | 宿主侧 Prompt 策略归 MO-ADR-0006 |
-| `packaging/` | `ed25519-tool/`（SwiftPM + CryptoKit）与 POSIX shell 脚本：静态编译、`codesign`、`cdhash` 提取、`manifest.json`/`index.json` 生成、Ed25519 签名/验签 | 0004, 0006 | 严禁包含私钥 |
-| `scripts/` | 开发/CI 辅助脚本（如清洁室检查） | 0007 | POSIX shell、离线可运行、不用 Python |
-| `.github/workflows/` | CI 与发布流水线 | 0007 | 签名作业由受保护 Environment 门禁保护 |
+| `contract/` | **单一真源：** `openapi.yaml`、`contract/schemas/` 下的 JSON Schemas（`health`、`chat-completions`、握手、stderr、退出码、`manifest`/`index`、`signature-envelope`、`public-keys`、权重分片）、CC0 `fixtures/`、`conformance/` SwiftPM 套件（`lumine-conformance`） | 0002, 0003, 0004, 0006, 0009, 0010 | Fixtures 为 CC0；其余为 Apache-2.0 |
+| `mock/` | 基于 `contract/fixtures/` 的 SwiftPM 零算力确定性回放服务端（`macover-lumine-mock-server`） | 0002, 0003, 0004, 0009 | 须通过全量 conformance 套件；是 **M2 首个打包验证模块** |
+| `server-swift/` | SwiftPM：`LumineSASHCore` + `macover-lumine-server`（基于 `ml-explore/mlx-swift-lm`） | 0005, 0008 | 唯一面向终端用户的本地推理制品；含 M3 极简 Swift 基准门禁 |
+| `tools/offline-convert/` | 仅限云端的 Python：AWQ `mixed_4_6` 权重转换、`action_dfa.bin` 导出、一次性 PyTorch 黄金参考生成 | 0005, 0006, 0007, 0008 | **规划用于 M3 离线转换。** 绝不进入 CI 或 8 GB 日常开发循环，绝不打包；产物遵守 L4（`ML-ADR-0008` 已废止 `proto-python/`） |
+| `eval/` | SwiftPM `LumineEvalMetrics` + `lumine-eval`：200 帧数值对齐红线（KL / MAE / Jaccard）、吞吐与热稳态门槛 | 0007, 0008, 0011 | 指标逻辑在 CI 中单测；真 9B 运行仅在 ≥36 GB Mac 执行（严禁商业游戏截图入库） |
+| `prompts/` | 游戏语义 System Prompt 模板与 SHA-256 冻结 Schema | 0001, 0002, 0010 | 宿主侧 Prompt 策略归 MO-ADR-0006 |
+| `packaging/` | `ed25519-tool/`（SwiftPM + CryptoKit）与 POSIX shell 脚本：静态编译、`codesign`、`cdhash` 提取、`manifest.json`/`index.json` 生成、Ed25519 签名/验签 | 0004, 0006, 0010 | 严禁包含私钥 |
+| `scripts/` | 开发/CI 辅助脚本（`check-clean-room.sh`，含主线纯 Swift `.py` 守卫） | 0001, 0007, 0008 | POSIX shell、离线可运行、不用 Python |
+| `.github/workflows/` | CI 与受保护 `release-signing` 发布流水线 | 0004, 0007, 0008, 0010 | 签名作业由受保护 Environment 门禁保护 |
 
 ---
 
 ## 3. 不可妥协的协议与运行时不变量
 
-### 3.1 Wire v1 与 SASH（ML-ADR-0002）— 适用于 `mock/`、`server-swift/`、`contract/`
+### 3.1 Wire v1 与 SASH（ML-ADR-0002、ML-ADR-0009）— 适用于 `mock/`、`server-swift/`、`contract/`
 
 **端点**（与上游 `LumineResearch/Lumine2` HTTP 兼容 — Endpoint-First）：
 
-- `GET /health` → 必填 `reasoning` (bool)、`force_thinking_steps` (int)、`action_window_frames` (int)、`max_len` (int)、`reasoning_history_rounds` (int，当 `reasoning=true` 时必填)；可选 `modelId`、`revision`、`quant`、`protocolVersion`、`capabilities`。
-- `POST /reset` → 清空会话 KV/GDN 缓存与推理历史。
-- `POST /v1/chat/completions` → **单并发槽位；并发请求返回 HTTP `409 Conflict`**。支持 `action_only` 与 `include_reasoning_context`。在 Reasoning 模式下响应**必须**包含 `reasoning_context.history`，其中图像以 `image_ref` 占位。
-- `protocolVersion` 遵循 SemVer：主版本必须一致，次版本向后兼容。
+- `GET /health` → 必填 `reasoning` (bool)、`force_thinking_steps` (int)、`action_window_frames` (int)、`max_len` (int)、`reasoning_history_rounds` (int，当 `reasoning=true` 时必填)；可选 `modelId`、`revision`、`quant`、`protocolVersion`、`capabilities`。本地子进程对 `/health`、`/reset`、`/v1/chat/completions` 全部强制 Bearer 鉴权（`401`）（`ML-ADR-0009`）。
+- `POST /reset` → 清空会话 KV/GDN 缓存与推理历史（`busy` 时返回 `409 Conflict`；宿主先取消并等待槽位释放再调用 `/reset` — `ML-ADR-0009`）。
+- `POST /v1/chat/completions` → **单并发槽位；并发请求返回 HTTP `409 Conflict`**。支持 `action_only`（返回 `decoder_policy`；Reasoning 模式下非空历史未 `/reset` 时返回 `409 ActionOnlyViolation` — `ML-ADR-0009`）与 `include_reasoning_context`。在 Reasoning 模式下响应**必须**包含 `reasoning_context.history`，其中图像以 `image_ref` 占位。错误响应体采用 `{"detail": "..."}`（兼容 OpenAI `{"error": ...}`）。
+- `protocolVersion` 遵循 SemVer（两段式 `MAJOR.MINOR` 规范化为 `MAJOR.MINOR.0`）：主版本必须一致，次版本向后兼容（`ML-ADR-0009`）。
 
 **SASH 不变量**（破坏任意一条都会导致模型质量崩塌或缓存被清空）：
 
@@ -65,11 +64,11 @@
 5. **时序契约：** `OBS_FPS = 5`（200 ms 帧节拍），`ACTION_FPS = 30` — 每轮输出 `dx dy wheel` 与 6 组 33.3 ms 按键切片。本地跑得更慢时，**严禁拉长单个切片时长**。
 6. **空闲重置：** 服务端运行须带 `--idle-reset-secs 3600`（上游默认 10 s 会在冻结 Loading 帧期间遗忘上下文）；会话生命周期由客户端通过显式 `/reset` 管理。
 
-### 3.2 子进程 IPC 与生命周期（ML-ADR-0003）— 同等适用于 `mock/` 与 `server-swift/`
+### 3.2 子进程 IPC 与生命周期（ML-ADR-0003、ML-ADR-0009）— 同等适用于 `mock/` 与 `server-swift/`
 
-- **密钥：** Bearer Token **仅通过 stdin 第 1 行传入**；宿主保持 stdin 打开。**严禁**通过命令行参数或环境变量接收 Token，也严禁将其写入日志。
-- **防孤儿进程：** **stdin EOF ⇒ 立即优雅退出（退出码 0）** — 主机制。辅以针对宿主 PID 的 `kqueue` `EVFILT_PROC` / `NOTE_EXIT` 作为第二重保障。不要依赖 `--parent-pid` 轮询。
-- **传输通道：** 首选宿主私有 `0700` 目录下的 **Unix Domain Socket**；回退方案为 TCP `127.0.0.1:0`（宿主通过 PlayTools 隐藏端口 — MO-ADR-0002）。严禁绑定非回环地址。
+- **密钥：** Bearer Token **仅通过 stdin 第 1 行传入**（≤ 4096 字节、非空白）；缺失、为空或首行前触发 EOF 时，不输出 stdout、不记录 Token，以退出码 **`2`** 退出（`ML-ADR-0009`）。宿主保持 stdin 打开。**严禁**通过命令行参数或环境变量接收 Token，也严禁将其写入日志。
+- **防孤儿进程：** **stdin EOF ⇒ 立即优雅退出（退出码 0）** — 主机制。辅以针对宿主 PID 的 `kqueue` `EVFILT_PROC` / `NOTE_EXIT` 作为第二重保障（处理 `ESRCH` / `getppid() == 1` 启动竞态时优雅退出 `0` — `ML-ADR-0009`）。不要依赖 `--parent-pid` 轮询。
+- **传输通道：** 首选宿主私有 `0700` 目录下的 **Unix Domain Socket**（`sun_path ≤ 103` UTF-8 字节，超限以退出码 `2` 拒绝启动 — `ML-ADR-0009`）；回退方案为 TCP `127.0.0.1:0`（宿主通过 PlayTools 隐藏端口 — MO-ADR-0002）。严禁绑定非回环地址（退出码 `2`）。
 - **就绪握手：** 开始监听后，向 stdout 打印**严格单行** JSON，stdout 不得输出其他任何内容：
   `{"ready":true,"port":<int|null>,"unixSocket":"<path|null>","protocolVersion":"1.0","pid":<int>}`
 - **日志：** 向 **stderr** 输出 JSON Lines，包含 `ts`、`level`、`event`、`turn`、`latencyMs`；模型加载进度通过 stderr 事件或 `/health` 上报。
@@ -85,19 +84,19 @@
 | `5` | 内存预检失败 / OOM |
 | `6` | 不可恢复的 Metal / 推理引擎错误 |
 
-### 3.3 自签（Ad-hoc）+ Ed25519 信任模型（ML-ADR-0004、ML-ADR-0006）— 适用于 `packaging/`、发布 CI
+### 3.3 自签（Ad-hoc）+ Ed25519 信任模型（ML-ADR-0004、ML-ADR-0006、ML-ADR-0010）— 适用于 `packaging/`、发布 CI
 
 - **无 Developer ID、无公证、无 `.app` 包装。** 直接发布只增不改的版本化目录 `versions/<ver>/`；严禁原地修改已发布版本。
 - `macover-lumine-server` 是**单一静态链接 arm64 可执行文件**（静态链接 `mlx-swift`，**不携带自定义 `.dylib`**），使用 **`codesign -s - --options runtime`** 签名。CI 必须在 Hardened Runtime 下冒烟测试 Metal JIT。
-- **`mlx.metallib` 防 TOCTOU 保护：** 其 SHA-256 作为编译期常量打入二进制内部（受 `cdhash` 覆盖）；服务端加载该文件**前自行校验**，不匹配则以退出码 **`4`** 退出。
-- **Ed25519 签名的 `manifest.json` / `index.json`**（`.sig` 文件）。`manifest.json` 包含 `id`、`version`、`protocolVersion`、`minHostVersion`、`arch`、`keyId`、`metallibSha256`、`executables[{path,cdhash}]`、`files[{path,sha256,size,mode}]`。`index.json` 包含版本列表、URL、`revoked`（按 `version` / `cdhash` / `keyId`）及 `notAfter`。宿主固定 **`[current, next]`** 双公钥；轮换时先发布由 `current` 签名、宣告 `next` 的索引，过渡期后再切换。
+- **`mlx.metallib` 防 TOCTOU 保护：** 存放于 `versions/<ver>/bin/mlx.metallib`（`0644`），其 SHA-256 作为编译期常量打入二进制内部（受 `cdhash` 覆盖）；服务端加载该文件**前自行校验**，不匹配则以退出码 **`4`** 退出（M2 Mock 中 `metallibSha256` 可为 `null` — `ML-ADR-0010`）。
+- **Ed25519 签名的 `manifest.json` / `index.json`**（`.sig` 为针对原始字节的 JSON 信封 `{algorithm:"ed25519",keyId,signature}` — `ML-ADR-0010`）。全部 Schema 统一位于 `contract/schemas/`。`manifest.json` 包含 `id`、`version`、`protocolVersion`、`minHostVersion`、`arch`、`keyId`、`metallibSha256`、`executables[{path,cdhash}]`、`files[{path,sha256,size,mode}]`。`index.json` 包含 `versions`（`channel` 限定 `["stable","beta","mock"]`）、`revoked`（按 `versions` / `cdhashes` / `keyIds`）、`notAfter`、`publicKeys` 及主真源 `weights[]`（`ML-ADR-0010`）。宿主固定 **`[current, next]`** 双公钥；轮换时先发布由 `current` 签名、宣告 `next` 的索引，过渡期后再切换。
 - 签名私钥**仅存放在**需要人工审批的受保护 GitHub Environment 中。
 - 威胁模型覆盖网络/供应链篡改、沙箱内游戏进程窥探/篡改与文件损坏 — **不包含**同用户本地恶意软件。未经新 ADR 不得为此引入额外复杂度。
-- **权重彻底解耦：** 服务端仅从宿主注入的 `--model-dir <path>` 读取权重，绝不存放在 `versions/<ver>/`。权重清单（`modelId`、固定 HF `revision` commit SHA、最低内存、分片 SHA-256、`ActionDFA` 表哈希）随签名 manifest/index 下发。哈希失败 ⇒ 退出码 `3`。权重目录结构：`<ModelRoot>/<modelId>-<revision>-<quant>/`，包含 `config.json`、`tokenizer.json`、`preprocessor_config.json`、`*.safetensors`、`action_dfa.bin`、`weights.sha256`。
+- **权重彻底解耦：** 服务端仅从宿主注入的 `--model-dir <path>` 读取权重，绝不存放在 `versions/<ver>/`。权重清单（`modelId`、固定 HF `revision` commit SHA、`quant`=`mixed_4_6`、`dirName`、最低内存、分片 SHA-256、`ActionDFA` 表哈希）主真源位于已签名的 `index.json.weights[]`（`manifest.json.weights[]` 为可选钉扎字段）。哈希失败 ⇒ 退出码 `3`。规范权重目录结构：`<ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/`（如 `Lumine2-64536d01-mixed_4_6/`），包含 `config.json`、`tokenizer.json`、`preprocessor_config.json`、`*.safetensors`、`action_dfa.bin`、`weights.sha256`（`ML-ADR-0010`）。
 
-### 3.4 Apple Silicon MLX 引擎护栏（ML-ADR-0005）— 适用于 `server-swift/` 与 M3 基准门禁
+### 3.4 Apple Silicon MLX 引擎护栏（ML-ADR-0005，由 ML-ADR-0008 修订）— 适用于 `server-swift/` 与 M3 基准门禁
 
-- **基准门禁先行：** 在重写任何 Swift 引擎之前，首个 M3 Issue 须在租用的 ≥36 GB M3/M4 Max Mac 上跑 1–2 天基准测试。ML-ADR-0005 现行文本指定 `proto-python/`（`mlx-vlm`）；待定的 ML-ADR-0008+ 提议改用极简 Swift `mlx-swift-lm` 基准程序——M3 启动时以届时生效的 ADR 为准。无论哪种实现，**Go 标准**不变：与 30 fps 3D 游戏同机共跑，在 448p/540p 下：动作步 **P50 ≤ 450 ms、P95 ≤ 600 ms**，游戏 1% low **≥ 24 FPS**，峰值内存 **≤ 11.5 GB 且零 Swap**（24 GB 模拟）。若 448p > 700 ms，本地模式则限定为慢节奏游戏。
+- **基准门禁先行：** 在重写任何 Swift 引擎之前，首个 M3 Issue 须在租用的 ≥36 GB M3/M4 Max Mac 上用极简纯 Swift `mlx-swift-lm` 基准运行器跑 1–2 天基准测试（`ML-ADR-0008` 已取代 `proto-python/`）。**Go 标准**不变：与 30 fps 3D 游戏同机共跑，在 448p/540p 下：动作步 **P50 ≤ 450 ms、P95 ≤ 600 ms**，游戏 1% low **≥ 24 FPS**，峰值内存 **≤ 11.5 GB 且零 Swap**（24 GB 模拟）。若 448p > 700 ms，本地模式则限定为慢节奏游戏。
 - **KV：** 8 层全注意力保持 **BF16**，放入自定义 **`SlideableMRoPEKVCache`**（区间切片 + 前 64 维 **FP32 `spinBack`**）。**禁止 KV 量化**（禁用 `QuantizedKVCache`）。
 - **GDN：** 24 层 GDN 保持 `MambaCache` 子类（确保命中 `CompiledDecodeSegment` 快路径）；推理 Checkpoint 必须**物化** `convState`/`recState`（`take`/`contiguous` + `MLX.eval()`），严禁保留懒切片。
 - **解码：** v1 **不使用**现成 `Qwen35MTP`。采用**分块预填充（`chunk = 256`）**、离线编译的 **`ActionDFA` 稀疏动作头**以及双阶段采样（`REASONING_TOP_P=0.95`、`ACTION_TOP_P=0.99`）。仅当接入 `draft_vocab.json`（K=4096）且净加速 >15% 时才通过 ADR 引入 MTP。
@@ -113,7 +112,7 @@
 - **本地开发机：Apple M2、8 GB 内存、Swift 6.4+。GitHub macOS arm64 Runner：约 7 GB 内存。** 两者都无法运行 9B 模型，因此所有 M1/M2 制品都必须能在这套环境下构建和测试。
 
 > [!IMPORTANT]
-> **Swift 优先主线（Swift-First Mainline）。** M1/M2 主线——`mock/`、`contract/conformance/`、`eval/`、`packaging/`（含 `ed25519-tool/`）、`scripts/` 与 CI——**100% 使用 SwiftPM + POSIX shell**。日常开发与 CI 不使用 Python，上述目录中**不得出现 `.py` 文件**。Python 仅限云端离线工作（`tools/offline-convert/`；以及被替代前的 `proto-python/`）；这一范围划定以及将 M3 门禁换成 Swift，由修订 ML-ADR-0005 / ML-ADR-0007 的待定 ML-ADR-0008+ 跟踪。
+> **Swift 优先主线（`ML-ADR-0008`）。** M1/M2 主线——`mock/`、`contract/conformance/`、`eval/`、`packaging/`（含 `ed25519-tool/`）、`scripts/` 与 `.github/workflows/`——**100% 使用 SwiftPM + POSIX shell**。日常开发与 CI 不使用 Python，`tools/offline-convert/` 之外**不得出现 `.py` 文件**（由 `scripts/check-clean-room.sh` 强制守卫）。Python 仅限云端离线 `tools/offline-convert/`。
 
 - **零外部依赖、可离线运行：** 每个主线 SwiftPM 包均使用 swift-tools 6.0+、macOS 14+、仅 Apple SDK 模块（`Foundation`、`Darwin`、`CryptoKit`），**无任何远程包依赖**；shell 脚本只用 macOS 自带工具（`shasum`、`codesign`、`jq` 等）。任何环节都不得依赖网络。
 - **可分发 Mock** 需要走完与真实服务端相同的 `codesign`/`cdhash` 链路（ML-ADR-0004 M2 验证），因此是原生 arm64 SwiftPM 可执行文件。
@@ -174,10 +173,9 @@ Issue 打上 `adr` + `adr:proposed`（评审）→ `adr:accepted` → 将最终�
 
 ---
 
-## 6. 已知待定项（不要猜测 — 请在对应 ADR Issue 上提出）
+## 6. 待定项（M3 Proposed ADR）
 
-- `contract/` Schema 文件路径：ML-ADR-0002 正文写 `contract/manifest.schema.json`，其验收标准写 `contract/schemas/`。
-- 权重目录示例 `Lumine2-mlx-mixed4_6/` 省略了 `<modelId>-<revision>-<quant>` 中的 `<revision>`；量化标识拼写 `mixed_4_6` 还是 `mixed4_6` 尚未统一。
-- 缺少或格式错误的 stdin Token 应返回什么退出码，以及服务端处于 `busy` 时 `/reset` 是否绕过 409 单并发槽位，目前未明确规定。
-- 权重分片字段具体归属 `manifest.json` 还是 `index.json`（ML-ADR-0004 示例与 ML-ADR-0006 之间存在歧义）。
-- Swift 优先主线与 ML-ADR-0005 的 `proto-python/` 门禁及 ML-ADR-0007 中 Python 的适用范围：由待定 ML-ADR-0008+ 解决。M1/M2 已是纯 Swift；M3 门禁与 `tools/offline-convert/` 相关工作需等待该 ADR。
+所有 M1/M2 契约、IPC、打包、工具链与评测口径待定项均已在 `ML-ADR-0008`–`0011` 中解决并冻结。当前仅剩与 M3 云端 Mac 实测强绑定的两条 `adr:proposed` 决策：
+
+- **#5（`ML-ADR-0005`）**：≥36 GB 云端 Mac 纯 Swift `mlx-swift-lm` Go/No-Go 基准门禁（冻结前按 `ML-ADR-0008` 更新正文）。
+- **#6（`ML-ADR-0006`）**：首版 AWQ `mixed_4_6` 权重转换、HF 固定 Revision 发布与 `action_dfa.bin` SHA-256 校验（目录命名与 `ML-ADR-0010` 对齐）。

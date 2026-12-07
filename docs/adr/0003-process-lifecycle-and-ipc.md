@@ -5,7 +5,7 @@
 - **归属仓库**：`MakeDieOrz/MacOver-Lumine`
 - **里程碑**：M1: Remote Loop & Safe Execution
 - **关联 ADR**：[ML-ADR-0002](0002-wire-contract-v1-and-sash-invariants.md)、[ML-ADR-0004](0004-adhoc-packaging-and-ed25519-trust.md)、`MO-ADR-0002`（[MacOver#135](https://github.com/MakeDieOrz/MacOver/issues/135)）
-- **后续补充提案**：[ML-ADR-0009 (#9)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/9)（stdin 缺失 Token 退出码 `2`、全端点 `401`、`POST /reset` 与在途取消语义、`kqueue` `ESRCH` 启动竞态与 macOS UDS `sun_path` 104 字节上限）
+- **后续补充**：[ML-ADR-0009](0009-wire-ipc-edge-semantics.md)（stdin 缺失 Token 退出码 `2`、全端点 `401`、`POST /reset` 与在途取消语义、`kqueue` `ESRCH` 启动竞态与 macOS UDS `sun_path` 104 字节上限）
 
 ## 背景（Context）
 本地运行时以独立子进程启动，承载 6–10 GB 统一内存与鉴权密钥。需要一套不依赖轮询、不泄露密钥、宿主崩溃时不留僵尸进程、且能在 M2 先用 `mock/` 验证的明确生命周期与 IPC 契约。
@@ -26,7 +26,7 @@
    - 运行期日志以 JSON Lines（JSONL）写往 `stderr`（含 `ts`、`level`、`event`、`turn`、`latencyMs`），由宿主接入 Studio Diagnostics Console。
 4. **生命周期状态机与恢复策略**：
    - 状态流转：`installing → verifying → starting → loadingModel(progress) → warming → ready ⇄ busy → degraded/crashed`；加载模型进度通过 `stderr` 结构化事件或 `/health` 上报。
-   - 宿主可发送取消/中断信号或 `/reset` 终止当前推理并清空会话状态（`busy` 态下的具体两阶段取消协议由 [ML-ADR-0009 (#9)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/9) 补充对齐上游 `409` 语义）。
+   - 宿主可发送取消/中断信号或 `/reset` 终止当前推理并清空会话状态（`busy` 态下的两阶段取消协议见 [ML-ADR-0009](0009-wire-ipc-edge-semantics.md)）。
    - 启动阶段执行统一内存水位与热状态预检，不足时返回明确退出码并拒绝启动。
    - 崩溃重启策略（宿主协调）：指数退避重启，5 分钟内最多 3 次，超过即熔断并提示用户检查资源或切换远程。
 5. **标准退出码**（固化于 [contract/schemas/exit-codes.json](../../contract/schemas/exit-codes.json)，未经 ADR 严禁挪作他用）：

@@ -5,7 +5,7 @@
 - **归属仓库**：`MakeDieOrz/MacOver-Lumine`
 - **里程碑**：M1: Remote Loop & Safe Execution
 - **关联 ADR**：[ML-ADR-0002](0002-wire-contract-v1-and-sash-invariants.md)、[ML-ADR-0004](0004-adhoc-packaging-and-ed25519-trust.md)、`MO-ADR-0001`（[MakeDieOrz/MacOver#134](https://github.com/MakeDieOrz/MacOver/issues/134)）
-- **后续修订 / 补充提案**：[ML-ADR-0008 (#8)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/8)（Swift 优先主线工具链）、[ML-ADR-0011 (#11)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/11)（200 帧评测集版权治理）
+- **后续修订 / 补充**：[ML-ADR-0008](0008-swift-first-toolchain-and-m3-benchmark-gate.md)（Swift 优先主线工具链）、[ML-ADR-0011](0011-eval-dataset-governance-and-metric-semantics.md)（200 帧评测集版权治理）
 
 ## 背景（Context）
 `MakeDieOrz/MacOver` 宿主机采用 **GPL-3.0**，注入运行时 `PlayTools` 采用 **AGPL-3.0**；而上游 `LumineResearch/Lumine2` 与 Apple `ml-explore/mlx-swift-lm` 均采用宽松协议（Apache-2.0 / MIT）。此外，推理引擎（MLX、Metal shader 编译、9B 模型运行时）依赖重、迭代快且占用 6–10 GB 统一内存，若直接静态编入 `MacOver.app` 或放进主仓 SwiftPM：
@@ -23,7 +23,7 @@
 5. **M1 阻塞项（许可证审计）**：M1 首要任务即逐项核查 `LumineResearch/Lumine2` 源码、`Lumine2` / `Lumine2-EN` HF 权重及 `client/prompts/games/` 模板的再分发、量化与商用条款。
 
 ## 详细规范（Specification）
-- 仓库顶层结构：`docs/adr/`、`docs/compliance/`、`contract/`、`mock/`、`server-swift/`（M3）、`eval/`、`prompts/`、`packaging/`、`scripts/`、`.github/workflows/`（原规划的云端原型目录 `proto-python/` 拟由 [ML-ADR-0008 (#8)](https://github.com/MakeDieOrz/MacOver-Lumine/issues/8) 修订为纯 Swift M3 基准门禁 + 云端离线转换目录 `tools/offline-convert/`）。
+- 仓库顶层结构：`docs/adr/`、`docs/compliance/`、`contract/`、`mock/`、`server-swift/`（M3）、`eval/`、`prompts/`、`packaging/`、`scripts/`、`.github/workflows/`（原规划 `proto-python/` 已由 [ML-ADR-0008](0008-swift-first-toolchain-and-m3-benchmark-gate.md) 修订为纯 Swift M3 基准门禁 + 云端离线转换目录 `tools/offline-convert/`）。
 - 单一真源规则：本仓仅存放 `ML-ADR-*`（契约/服务端/打包/评测）；宿主集成与 `PlayTools` 相关决策在 `MakeDieOrz/MacOver` 的 `MO-ADR-*` 维护，跨仓仅保留实现跟踪引用（详见 [docs/adr/README.md](README.md)）。
 
 ## 后果与权衡（Consequences）
