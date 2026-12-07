@@ -1,0 +1,101 @@
+# Apache-2.0 — Pure-Swift Continuous Integration for MakeDieOrz/MacOver-Lumine (ML-ADR-0001, 0004, 0007).
+# Runs 100% offline-compatible M1/M2 checks on Apple Silicon macOS (~7 GB RAM) with zero Python.
+# Real 9B MLX benchmarks run separately on >=36 GB cloud Macs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-arm64:
+    name: Verify Contract, Mock, Packaging & Eval (macos-15 arm64, Pure Swift)
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Print runner environment
+        run: |
+          uname -a
+          sw_vers
+          swift --version
+          jq --version
+
+      - name: Clean-room, license boundary, and no-weights/no-keys check
+        run: bash scripts/check-clean-room.sh
+
+      - name: Unit-test SwiftPM conformance suite
+        run: swift test --package-path contract/conformance
+
+      - name: Validate contract schemas and CC0 fixtures
+        run: swift run --package-path contract/conformance lumine-conformance --validate-schemas-only --contract-dir contract
+
+      - name: Verify CC0 fixture vendor export (no git submodules)
+        run: |
+          EXPORT_DIR="/tmp/ci-vendor-export"
+          rm -rf "$EXPORT_DIR"
+          trap 'rm -rf "$EXPORT_DIR"' EXIT
+          bash contract/export_fixtures.sh "$EXPORT_DIR"
+          ls -la "$EXPORT_DIR"
+
+      - name: Test and build SwiftPM mock server
+        run: |
+          swift test --package-path mock
+          swift build --package-path mock -c release
+          BIN_DIR="$(swift build --package-path mock -c release --show-bin-path)"
+          echo "MOCK_BIN=${BIN_DIR}/macover-lumine-mock-server" >> "$GITHUB_ENV"
+
+      - name: Ad-hoc Hardened Runtime codesign smoke check
+        run: |
+          SMOKE_DIR="$(mktemp -d /tmp/ml-codesign-ci-XXXXXX)"
+          trap 'rm -rf "$SMOKE_DIR"' EXIT
+          SIGNED_BIN="${SMOKE_DIR}/macover-lumine-mock-server"
+          cp "$MOCK_BIN" "$SIGNED_BIN"
+          chmod 0755 "$SIGNED_BIN"
+          codesign -s - --options runtime --force --identifier "com.macover.lumine.mock-server" "$SIGNED_BIN"
+          codesign --verify --strict --verbose=2 "$SIGNED_BIN"
+          CS_INFO="$(codesign -dvvv "$SIGNED_BIN" 2>&1)"
+          printf '%s\n' "$CS_INFO"
+          printf '%s\n' "$CS_INFO" | grep -Eq '^CDHash=[0-9a-fA-F]{40}$'
+          printf '%s\n' "$CS_INFO" | grep -q 'flags=.*runtime'
+          # Verify signed binary starts under Hardened Runtime, emits valid handshake, and exits 0 on stdin EOF.
+          mkfifo "${SMOKE_DIR}/in.fifo" "${SMOKE_DIR}/out.fifo"
+          "$SIGNED_BIN" --port 0 < "${SMOKE_DIR}/in.fifo" > "${SMOKE_DIR}/out.fifo" 2> "${SMOKE_DIR}/err.jsonl" &
+          SERVER_PID=$!
+          exec 3> "${SMOKE_DIR}/in.fifo"
+          exec 4< "${SMOKE_DIR}/out.fifo"
+          printf 'ci-smoke-token\n' >&3
+          IFS= read -r HANDSHAKE <&4
+          printf 'Handshake: %s\n' "$HANDSHAKE"
+          printf '%s\n' "$HANDSHAKE" | jq -e '.ready == true and (.port | type == "number" and . > 0)' >/dev/null
+          exec 3>&-
+          exec 4<&-
+          wait "$SERVER_PID"
+
+      - name: Run live wire contract conformance suite against mock server
+        run: |
+          swift run --package-path contract/conformance lumine-conformance \
+            --server-bin "$MOCK_BIN" \
+            --fixtures-dir contract/fixtures
+
+      - name: Run ed25519-tool tests and end-to-end packaging trust-chain self-test
+        run: |
+          swift test --package-path packaging/ed25519-tool
+          bash packaging/test-packaging.sh --binary "$MOCK_BIN"
+
+      - name: Run offline numerical parity eval SwiftPM tests
+        run: swift test --package-path eval
