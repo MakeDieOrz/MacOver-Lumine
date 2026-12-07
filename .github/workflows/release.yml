@@ -173,9 +173,10 @@ jobs:
             --public-keys "${KEY_DIR}/public-keys.json" \
             --bundle-dir "dist/versions/${VERSION}"
 
+          cp "${KEY_DIR}/public-keys.json" dist/public-keys.json
           (
             cd dist
-            /usr/bin/shasum -a 256 "$ARCHIVE_NAME" manifest.json manifest.json.sig index.json index.json.sig > SHA256SUMS
+            /usr/bin/shasum -a 256 "$ARCHIVE_NAME" manifest.json manifest.json.sig index.json index.json.sig public-keys.json > SHA256SUMS
           )
           ls -la dist
 
@@ -189,6 +190,7 @@ jobs:
             dist/manifest.json.sig
             dist/index.json
             dist/index.json.sig
+            dist/public-keys.json
             dist/SHA256SUMS
           retention-days: 30
 
@@ -199,12 +201,24 @@ jobs:
         run: |
           VERSION="${{ needs.build-and-stage.outputs.version }}"
           TAG="${{ needs.build-and-stage.outputs.tag_name }}"
-          gh release create "$TAG" \
-            "dist/macover-lumine-${VERSION}-arm64.tar.gz" \
-            "dist/manifest.json" \
-            "dist/manifest.json.sig" \
-            "dist/index.json" \
-            "dist/index.json.sig" \
-            "dist/SHA256SUMS" \
-            --title "MacOver-Lumine ${TAG}" \
-            --notes "Signed runtime release (${{ needs.build-and-stage.outputs.channel }} channel). Verified via Hardened Runtime ad-hoc codesign + Ed25519 trust chain."
+          PRERELEASE_FLAG=()
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE_FLAG=(--prerelease)
+          fi
+          ASSETS=(
+            "dist/macover-lumine-${VERSION}-arm64.tar.gz"
+            "dist/manifest.json"
+            "dist/manifest.json.sig"
+            "dist/index.json"
+            "dist/index.json.sig"
+            "dist/public-keys.json"
+            "dist/SHA256SUMS"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              "${PRERELEASE_FLAG[@]}" \
+              --title "MacOver-Lumine ${TAG}" \
+              --notes "Signed runtime release (${{ needs.build-and-stage.outputs.channel }} channel). Verified via Hardened Runtime ad-hoc codesign + Ed25519 trust chain."
+          fi
