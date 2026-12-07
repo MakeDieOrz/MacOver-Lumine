@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0",
+  "contractVersion": "1.0",
+  "license": "CC0-1.0",
+  "description": "SHA-256 integrity index for CC0 wire contract v1 fixtures (ML-ADR-0001, ML-ADR-0002).",
+  "files": [
+    {
+      "path": "LICENSE-CC0",
+      "sha256": "4ad5b691e9149cc1460952191b360841a4330fcbce5a2edcedf1d030b44d56cd",
+      "size": 2606
+    },
+    {
+      "path": "error_409_busy.json",
+      "sha256": "0eb836022b0cdf0c583efda70370b0384f8d9ce985a5d597ca04f7099b0757fd",
+      "size": 47
+    },
+    {
+      "path": "handshake_tcp.json",
+      "sha256": "6791c5235e8d6b1686e5196ed7c140ecd646b9bf7e54099a5773b43f9fc37ab4",
+      "size": 81
+    },
+    {
+      "path": "handshake_unix.json",
+      "sha256": "cd761a49d5ae769ffba6ed7587bddf2cd2336c499e0923d5628c8a05f3a199d6",
+      "size": 102
+    },
+    {
+      "path": "health_instant.json",
+      "sha256": "6c4506f70df261b601da31dad10430639068b094a5e9ae61fd3f6330032a27a2",
+      "size": 660
+    },
+    {
+      "path": "health_reasoning.json",
+      "sha256": "8435041b6ca53d43a522ade0d995343cd151d5f83ef41bcac0fcecfbbeb340cd",
+      "size": 660
+    },
+    {
+      "path": "instant_turn_response.json",
+      "sha256": "b460a4b3b05c3fbd12cfb3629b62934c7635483babf7bf6e04a38c0a8c0c7f98",
+      "size": 819
+    },
+    {
+      "path": "instant_turns.json",
+      "sha256": "1331c1e18a1b5aebb76dbfdb9b3bce45a055bb6837037f2115403485ef560403",
+      "size": 4265
+    },
+    {
+      "path": "invalid_sash_requests.json",
+      "sha256": "d20f2902ccde286715f3f045337ca37b7490bd4d813d83c51fda85ea2b91c0ce",
+      "size": 5821
+    },
+    {
+      "path": "reasoning_turn_response.json",
+      "sha256": "aa6b867e370b41514c0579c1ce85ddfa441a1707468379fa0a24d25255216c8c",
+      "size": 1443
+    },
+    {
+      "path": "reasoning_turns.json",
+      "sha256": "537c4fc84fdc9169a52ae03d9073eea72a21224383da6c8f894103cedf8f35dd",
+      "size": 4735
+    },
+    {
+      "path": "reset_response.json",
+      "sha256": "2a1e5b55846ccfaf31e74f988af40686fa89ebbd8b38dca3afae476acfa5ece2",
+      "size": 57
+    },
+    {
+      "path": "sample_frame_1x1.b64",
+      "sha256": "e9193860e795b74e0dd727d7a8d1af4482ba2252ea7a5cf3cc238ce15a444b01",
+      "size": 115
+    },
+    {
+      "path": "stderr_lifecycle.jsonl",
+      "sha256": "2bb5ff7a4978f412f7dd44fd098e9c14cee2b3220e8e43c5477c239144cd3f1f",
+      "size": 1654
+    }
+  ]
+}

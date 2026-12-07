@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0",
+  "mode": "reasoning",
+  "reasoning": true,
+  "model": "lumine2-mock-v1",
+  "stop_ids": [248078, 248046],
+  "obs_fps": 5,
+  "action_fps": 30,
+  "slices_per_turn": 6,
+  "slice_duration_ms": 33.333,
+  "health_defaults": {
+    "status": "ok",
+    "reasoning": true,
+    "force_thinking_steps": 120,
+    "action_window_frames": 120,
+    "max_len": 131072,
+    "reasoning_history_rounds": 15
+  },
+  "turns": [
+    {
+      "turn_index": 0,
+      "label": "initial_plan_thought_and_move",
+      "has_thought": true,
+      "thought": "Objective marker is ahead to the right. Align camera rightward and sprint forward along the path.",
+      "action": "<|action_start|>90 -12 0<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "content": "<|thought_start|>Objective marker is ahead to the right. Align camera rightward and sprint forward along the path.<|thought_end|><|action_start|>90 -12 0<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "action_only_content": "<|action_start|>90 -12 0<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W Shift<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 418,
+      "completion_tokens": 44,
+      "expected_slices": {
+        "dx": 90,
+        "dy": -12,
+        "wheel": 0,
+        "keys": [
+          ["W", "Shift"],
+          ["W", "Shift"],
+          ["W", "Shift"],
+          ["W"],
+          ["W"],
+          ["W"]
+        ]
+      }
+    },
+    {
+      "turn_index": 1,
+      "label": "continue_plan_no_thought",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>24 0 0<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_sep|> W Space<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "content": "<|action_start|>24 0 0<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_sep|> W Space<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "action_only_content": "<|action_start|>24 0 0<|action_sep|> W<|action_sep|> W<|action_sep|> W<|action_sep|> W Space<|action_sep|> W<|action_sep|> W<|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 21,
+      "expected_slices": {
+        "dx": 24,
+        "dy": 0,
+        "wheel": 0,
+        "keys": [
+          ["W"],
+          ["W"],
+          ["W"],
+          ["W", "Space"],
+          ["W"],
+          ["W"]
+        ]
+      }
+    },
+    {
+      "turn_index": 2,
+      "label": "replan_combat_thought",
+      "has_thought": true,
+      "thought": "Obstacle cleared and target is in range. Cast skill E and follow up with light attacks.",
+      "action": "<|action_start|>-30 6 0<|action_sep|> E<|action_sep|> E<|action_sep|> LB<|action_sep|> LB<|action_sep|> W LB<|action_sep|> W<|action_end|>",
+      "content": "<|thought_start|>Obstacle cleared and target is in range. Cast skill E and follow up with light attacks.<|thought_end|><|action_start|>-30 6 0<|action_sep|> E<|action_sep|> E<|action_sep|> LB<|action_sep|> LB<|action_sep|> W LB<|action_sep|> W<|action_end|>",
+      "action_only_content": "<|action_start|>-30 6 0<|action_sep|> E<|action_sep|> E<|action_sep|> LB<|action_sep|> LB<|action_sep|> W LB<|action_sep|> W<|action_end|>",
+      "stop_token_id": 248046,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 42,
+      "expected_slices": {
+        "dx": -30,
+        "dy": 6,
+        "wheel": 0,
+        "keys": [
+          ["E"],
+          ["E"],
+          ["LB"],
+          ["LB"],
+          ["W", "LB"],
+          ["W"]
+        ]
+      }
+    },
+    {
+      "turn_index": 3,
+      "label": "post_combat_interact_no_thought",
+      "has_thought": false,
+      "thought": null,
+      "action": "<|action_start|>0 12 -1<|action_sep|> F<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "content": "<|action_start|>0 12 -1<|action_sep|> F<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "action_only_content": "<|action_start|>0 12 -1<|action_sep|> F<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>",
+      "stop_token_id": 248078,
+      "finish_reason": "stop",
+      "prompt_tokens": 374,
+      "completion_tokens": 16,
+      "expected_slices": {
+        "dx": 0,
+        "dy": 12,
+        "wheel": -1,
+        "keys": [
+          ["F"],
+          [],
+          [],
+          [],
+          [],
+          []
+        ]
+      }
+    }
+  ]
+}

@@ -28,6 +28,7 @@ models/
 *.npz
 execution_data/
 *.jsonl
+!contract/fixtures/**/*.jsonl
 
 # Staging / signing secrets
 *.key

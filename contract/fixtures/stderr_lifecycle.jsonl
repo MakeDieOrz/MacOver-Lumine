@@ -1,0 +1,10 @@
+{"ts":"2026-12-07T08:00:00.001Z","level":"info","event":"starting","turn":null,"latencyMs":null,"state":"starting","pid":4243,"message":"Runtime starting"}
+{"ts":"2026-12-07T08:00:00.015Z","level":"info","event":"loadingModel","turn":null,"latencyMs":14.0,"state":"loadingModel","progress":0.0,"message":"Loading fixtures"}
+{"ts":"2026-12-07T08:00:00.030Z","level":"info","event":"loadingModel","turn":null,"latencyMs":29.0,"state":"loadingModel","progress":1.0,"message":"Fixtures loaded"}
+{"ts":"2026-12-07T08:00:00.035Z","level":"info","event":"warming","turn":null,"latencyMs":5.0,"state":"warming","message":"Warming runtime"}
+{"ts":"2026-12-07T08:00:00.040Z","level":"info","event":"ready","turn":null,"latencyMs":40.0,"state":"ready","message":"Listening for requests"}
+{"ts":"2026-12-07T08:00:00.250Z","level":"info","event":"turn_completed","turn":0,"latencyMs":1.4,"state":"ready","message":"Turn completed"}
+{"ts":"2026-12-07T08:00:00.310Z","level":"warn","event":"busy","turn":1,"latencyMs":0.2,"state":"busy","code":409,"message":"Rejected concurrent request while slot busy"}
+{"ts":"2026-12-07T08:00:00.510Z","level":"warn","event":"system_prompt_changed","turn":0,"latencyMs":0.5,"state":"ready","reason":"system_prompt_changed","message":"System prompt hash changed; session reset"}
+{"ts":"2026-12-07T08:00:00.700Z","level":"info","event":"reset","turn":null,"latencyMs":0.3,"state":"ready","reason":"api_reset","message":"Session cleared via POST /reset"}
+{"ts":"2026-12-07T08:00:01.000Z","level":"info","event":"shutdown","turn":null,"latencyMs":0.4,"state":"ready","reason":"stdin_eof","code":0,"message":"Graceful exit on stdin EOF"}

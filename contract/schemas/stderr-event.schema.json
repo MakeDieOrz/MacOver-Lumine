@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/stderr-event.schema.json",
+  "title": "Subprocess Stderr JSONL Event",
+  "description": "Structured JSON Lines log event emitted on stderr by local runtime subprocesses (ML-ADR-0003). Must never contain Bearer tokens or secrets.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "ts",
+    "level",
+    "event"
+  ],
+  "properties": {
+    "ts": {
+      "oneOf": [
+        {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+        },
+        {
+          "type": "number",
+          "minimum": 0
+        }
+      ],
+      "description": "ISO-8601 UTC timestamp (preferred) or Unix epoch seconds."
+    },
+    "level": {
+      "type": "string",
+      "enum": ["debug", "info", "warn", "error"]
+    },
+    "event": {
+      "type": "string",
+      "enum": [
+        "starting",
+        "loadingModel",
+        "warming",
+        "ready",
+        "busy",
+        "turn_completed",
+        "system_prompt_changed",
+        "idle_reset",
+        "reset",
+        "degraded",
+        "shutdown",
+        "error"
+      ]
+    },
+    "turn": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "latencyMs": {
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "progress": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Model loading progress in [0.0, 1.0] for loadingModel events."
+    },
+    "state": {
+      "type": ["string", "null"],
+      "enum": [
+        "installing",
+        "verifying",
+        "starting",
+        "loadingModel",
+        "warming",
+        "ready",
+        "busy",
+        "degraded",
+        "crashed",
+        null
+      ]
+    },
+    "reason": {
+      "type": ["string", "null"]
+    },
+    "code": {
+      "type": ["integer", "string", "null"]
+    },
+    "pid": {
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "message": {
+      "type": ["string", "null"]
+    }
+  }
+}

@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "1.0",
+  "description": "Negative SASH contract test cases that MUST be rejected with HTTP 400 Bad Request.",
+  "cases": [
+    {
+      "name": "single_message_missing_user",
+      "reason": "SASH requires exactly 2 messages [system, user_image_only]; 1 message violates the invariant.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "three_messages_client_history",
+      "reason": "Client MUST NOT send multi-turn history; server owns session state.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": "<|action_start|>0 0 0<|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_sep|><|action_end|>"
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "wrong_roles_missing_system",
+      "reason": "messages[0].role must be 'system' and messages[1].role must be 'user'.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "user_string_text_instead_of_image",
+      "reason": "User message must be image-only array, never plain text.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          },
+          {
+            "role": "user",
+            "content": "Move forward and attack"
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "user_image_plus_non_empty_text_injection",
+      "reason": "User message MUST have zero text; dynamic control modes or OCR text are strictly forbidden.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              },
+              {
+                "type": "text",
+                "text": "camera_lock=true"
+              }
+            ]
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "user_empty_content_array",
+      "reason": "User message must contain exactly 1 frame image.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          },
+          {
+            "role": "user",
+            "content": []
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "empty_system_prompt",
+      "reason": "System prompt must be a non-empty string.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": ""
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          }
+        ],
+        "max_tokens": 512
+      }
+    },
+    {
+      "name": "non_boolean_action_only",
+      "reason": "action_only must be a JSON boolean.",
+      "expected_status": 400,
+      "request": {
+        "messages": [
+          {
+            "role": "system",
+            "content": "Synthetic SASH system prompt.\n<instruction>Walk forward</instruction>"
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "image_url",
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQcGgAAAFkAOHHE8n2AAAAAElFTkSuQmCC"
+                }
+              }
+            ]
+          }
+        ],
+        "action_only": "true",
+        "max_tokens": 512
+      }
+    }
+  ]
+}

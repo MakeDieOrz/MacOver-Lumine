@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "protocolVersion": "1.0",
+  "governingAdr": "ML-ADR-0003",
+  "description": "Standardized subprocess exit codes for MacOver-Lumine runtimes (mock and macover-lumine-server). Never repurpose assigned codes without an ADR.",
+  "codes": [
+    {
+      "code": 0,
+      "name": "NORMAL_EXIT",
+      "retryable": false,
+      "description": "Normal exit, including graceful shutdown on stdin EOF, parent exit via kqueue EVFILT_PROC NOTE_EXIT, or SIGTERM/SIGINT."
+    },
+    {
+      "code": 2,
+      "name": "INVALID_ARGUMENTS_OR_CONTRACT_MISMATCH",
+      "retryable": false,
+      "description": "Invalid or unknown CLI arguments, malformed configuration, or unsupported protocolVersion."
+    },
+    {
+      "code": 3,
+      "name": "MODEL_VERIFICATION_FAILED",
+      "retryable": false,
+      "description": "Model directory missing/unreadable, pinned revision mismatch, or weight shard / action_dfa.bin SHA-256 verification failed (ML-ADR-0006)."
+    },
+    {
+      "code": 4,
+      "name": "METALLIB_SELF_CHECK_FAILED",
+      "retryable": false,
+      "description": "mlx.metallib SHA-256 self-check against the compile-time embedded digest failed (TOCTOU guard, ML-ADR-0004)."
+    },
+    {
+      "code": 5,
+      "name": "MEMORY_PRECHECK_FAILED_OR_OOM",
+      "retryable": false,
+      "description": "Startup unified-memory/thermal precheck failed or runtime encountered out-of-memory refusal."
+    },
+    {
+      "code": 6,
+      "name": "UNRECOVERABLE_ENGINE_ERROR",
+      "retryable": true,
+      "description": "Unrecoverable Metal, MLX, or inference engine failure (subject to host exponential backoff circuit breaker: max 3 restarts per 5 min)."
+    }
+  ],
+  "reserved": {
+    "1": "Unspecified generic runtime failure / unhandled crash; host treats as unexpected crash under backoff policy."
+  }
+}

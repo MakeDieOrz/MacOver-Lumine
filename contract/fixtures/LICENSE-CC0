@@ -1,0 +1,47 @@
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+
+The files in this directory (`contract/fixtures/`) are original synthetic wire
+contract fixtures authored for MakeDieOrz/MacOver-Lumine and dedicated to the
+public domain under CC0 1.0 Universal.
+
+To the extent possible under law, MakeDieOrz Contributors have waived all
+copyright and related or neighboring rights to the fixture files in
+`contract/fixtures/`. This work is published from worldwide contributors.
+
+Official full text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer
+exclusive Copyright and Related Rights upon the creator and subsequent owner(s)
+of an original work of authorship and/or a database.
+
+By associating CC0 with this directory, the Affirmer overtly, fully,
+permanently, irrevocably and unconditionally waives, abandons, and surrenders
+all of Affirmer's Copyright and Related Rights and associated claims and causes
+of action, whether now known or unknown (including existing as well as future
+claims and causes of action), in the Work (i) in all territories worldwide,
+(ii) for the maximum duration provided by applicable law or treaty (including
+future time extensions), (iii) in any current or future medium and for any
+number of copies, and (iv) for any purpose whatsoever, including without
+limitation commercial, advertising or promotional purposes (the "Waiver").
+
+Should any part of the Waiver for any reason be judged legally invalid or
+ineffective under applicable law, then the Waiver shall be preserved to the
+maximum extent permitted taking into account Affirmer's express Statement of
+Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby
+grants to each affected person a royalty-free, non transferable, non
+sublicensable, non exclusive, irrevocable and unconditional license to exercise
+Affirmer's Copyright and Related Rights in the Work in all territories
+worldwide, for the maximum duration provided by applicable law or treaty, in any
+current or future medium and for any number of copies, and for any purpose
+whatsoever.
+
+NO WARRANTY: The Work is provided "AS IS" without warranty of any kind, express
+or implied, including but not limited to warranties of merchantability, fitness
+for a particular purpose, or non-infringement.
+
+Cross-Repository Vendoring Note (ML-ADR-0001):
+These CC0 fixtures are explicitly intended to be vendored into MakeDieOrz/MacOver
+(GPL-3.0) test suites via `contract/export_fixtures.sh` without git submodules
+and without license incompatibility.
