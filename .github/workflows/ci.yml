@@ -20,8 +20,8 @@ concurrency:
 
 jobs:
   verify-arm64:
-    name: Verify Contract, Mock, Packaging & Eval (macos-15 arm64, Pure Swift)
-    runs-on: macos-15
+    name: Verify Contract, Mock, Packaging & Eval (macos-latest arm64, Pure Swift)
+    runs-on: macos-latest
     timeout-minutes: 25
 
     steps:

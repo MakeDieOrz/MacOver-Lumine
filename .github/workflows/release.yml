@@ -1,0 +1,210 @@
+# Apache-2.0 — Gated Ad-hoc + Ed25519 Release Pipeline for MakeDieOrz/MacOver-Lumine (ML-ADR-0004, ML-ADR-0007).
+# Private signing keys are stored ONLY in the protected 'release-signing' GitHub Environment with manual approval.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "SemVer version to package (without leading 'v', e.g. 0.2.0)"
+        required: true
+        type: string
+      channel:
+        description: "Release channel in index.json"
+        required: true
+        default: mock
+        type: choice
+        options:
+          - mock
+          - beta
+          - stable
+      target:
+        description: "Runtime binary target to package"
+        required: true
+        default: mock
+        type: choice
+        options:
+          - mock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-stage:
+    name: Build, Verify & Stage Unsigned Runtime (macos-latest arm64)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      is_tag_push: ${{ steps.meta.outputs.is_tag_push }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version and channel metadata
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION="${TAG_NAME#v}"
+            CHANNEL="mock"
+            IS_TAG="true"
+          else
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+            TAG_NAME="v${VERSION}"
+            CHANNEL="${{ inputs.channel }}"
+            IS_TAG="false"
+          fi
+          SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ ! "$VERSION" =~ $SEMVER_RE ]]; then
+            echo "error: invalid SemVer version '$VERSION'" >&2
+            exit 2
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "is_tag_push=${IS_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Run clean-room and Swift-first guard
+        run: bash scripts/check-clean-room.sh
+
+      - name: Validate schemas and run conformance against built runtime
+        run: |
+          swift run --package-path contract/conformance lumine-conformance --validate-schemas-only --contract-dir contract
+          swift test --package-path mock
+          swift build --package-path mock -c release
+          BIN_DIR="$(swift build --package-path mock -c release --show-bin-path)"
+          MOCK_BIN="${BIN_DIR}/macover-lumine-mock-server"
+          swift run --package-path contract/conformance lumine-conformance \
+            --server-bin "$MOCK_BIN" \
+            --fixtures-dir contract/fixtures
+          echo "RUNTIME_BIN=${MOCK_BIN}" >> "$GITHUB_ENV"
+
+      - name: Build ed25519-tool and stage unsigned versioned directory
+        run: |
+          swift test --package-path packaging/ed25519-tool
+          swift build --package-path packaging/ed25519-tool -c release
+          TOOL_BIN="$(swift build --package-path packaging/ed25519-tool -c release --show-bin-path)/ed25519-tool"
+          rm -rf dist
+          mkdir -p dist
+          bash packaging/package-runtime.sh \
+            --binary "$RUNTIME_BIN" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --out-dir dist \
+            --channel "${{ steps.meta.outputs.channel }}" \
+            --ed25519-tool "$TOOL_BIN"
+          cp "$TOOL_BIN" dist/ed25519-tool
+          ls -la dist
+
+      - name: Upload unsigned staging bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumine-staged-${{ steps.meta.outputs.version }}
+          path: dist/
+          retention-days: 7
+
+  sign-and-publish:
+    name: Manual-Approval Ed25519 Sign & Publish Release
+    needs: build-and-stage
+    runs-on: macos-latest
+    environment: release-signing
+    permissions:
+      contents: write
+    timeout-minutes: 15
+
+    steps:
+      - name: Download unsigned staging bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: lumine-staged-${{ needs.build-and-stage.outputs.version }}
+          path: dist
+
+      - name: Sign manifest.json & index.json with protected Ed25519 key and verify bundle
+        env:
+          ED25519_PRIVATE_KEY_JSON: ${{ secrets.ED25519_PRIVATE_KEY_JSON }}
+          ED25519_PUBLIC_KEYS_JSON: ${{ secrets.ED25519_PUBLIC_KEYS_JSON }}
+        run: |
+          if [[ -z "$ED25519_PRIVATE_KEY_JSON" || -z "$ED25519_PUBLIC_KEYS_JSON" ]]; then
+            echo "error: ED25519_PRIVATE_KEY_JSON and ED25519_PUBLIC_KEYS_JSON secrets must be configured in the 'release-signing' Environment." >&2
+            exit 1
+          fi
+          chmod 0755 dist/ed25519-tool
+          KEY_DIR="$(mktemp -d /tmp/ml-release-keys-XXXXXX)"
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          umask 077
+          printf '%s\n' "$ED25519_PRIVATE_KEY_JSON" > "${KEY_DIR}/private.json"
+          printf '%s\n' "$ED25519_PUBLIC_KEYS_JSON" > "${KEY_DIR}/public-keys.json"
+
+          KEY_ID="$(jq -er '.keyId | select(type == "string" and length > 0)' "${KEY_DIR}/private.json")"
+          VERSION="${{ needs.build-and-stage.outputs.version }}"
+          ARCHIVE_NAME="macover-lumine-${VERSION}-arm64.tar.gz"
+
+          # Stamp real keyId into manifest.json, update index.json manifestSha256 & publicKeys, then sign.
+          jq --arg keyId "$KEY_ID" '.keyId = $keyId' dist/manifest.json > "${KEY_DIR}/manifest.json"
+          mv "${KEY_DIR}/manifest.json" dist/manifest.json
+          MANIFEST_SHA256="$(/usr/bin/shasum -a 256 dist/manifest.json | awk '{print tolower($1)}')"
+
+          jq --arg keyId "$KEY_ID" --arg msha "$MANIFEST_SHA256" --slurpfile pks "${KEY_DIR}/public-keys.json" \
+            '.keyId = $keyId | .versions[0].manifestSha256 = $msha | .publicKeys = $pks[0]' \
+            dist/index.json > "${KEY_DIR}/index.json"
+          mv "${KEY_DIR}/index.json" dist/index.json
+
+          dist/ed25519-tool sign --private-key "${KEY_DIR}/private.json" --input dist/manifest.json --output dist/manifest.json.sig
+          dist/ed25519-tool sign --private-key "${KEY_DIR}/private.json" --input dist/index.json --output dist/index.json.sig
+
+          dist/ed25519-tool verify-bundle \
+            --index dist/index.json \
+            --index-sig dist/index.json.sig \
+            --manifest dist/manifest.json \
+            --manifest-sig dist/manifest.json.sig \
+            --public-keys "${KEY_DIR}/public-keys.json" \
+            --bundle-dir "dist/versions/${VERSION}"
+
+          (
+            cd dist
+            /usr/bin/shasum -a 256 "$ARCHIVE_NAME" manifest.json manifest.json.sig index.json index.json.sig > SHA256SUMS
+          )
+          ls -la dist
+
+      - name: Upload signed release artifact (dry-run or release archive)
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumine-signed-${{ needs.build-and-stage.outputs.version }}
+          path: |
+            dist/macover-lumine-*.tar.gz
+            dist/manifest.json
+            dist/manifest.json.sig
+            dist/index.json
+            dist/index.json.sig
+            dist/SHA256SUMS
+          retention-days: 30
+
+      - name: Publish GitHub Release (on tag push)
+        if: needs.build-and-stage.outputs.is_tag_push == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ needs.build-and-stage.outputs.version }}"
+          TAG="${{ needs.build-and-stage.outputs.tag_name }}"
+          gh release create "$TAG" \
+            "dist/macover-lumine-${VERSION}-arm64.tar.gz" \
+            "dist/manifest.json" \
+            "dist/manifest.json.sig" \
+            "dist/index.json" \
+            "dist/index.json.sig" \
+            "dist/SHA256SUMS" \
+            --title "MacOver-Lumine ${TAG}" \
+            --notes "Signed runtime release (${{ needs.build-and-stage.outputs.channel }} channel). Verified via Hardened Runtime ad-hoc codesign + Ed25519 trust chain."
