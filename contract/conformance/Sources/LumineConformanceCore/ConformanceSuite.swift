@@ -77,6 +77,8 @@ public final class ConformanceSuite {
             "stderr-event.schema.json",
             "manifest.schema.json",
             "index.schema.json",
+            "signature-envelope.schema.json",
+            "public-keys.schema.json",
         ]
         for fname in expected {
             let url = schemasDir.appendingPathComponent(fname)
@@ -471,6 +473,46 @@ public final class ConformanceSuite {
                 "index.schema.json must require notAfter"
             )
         }
+
+        check("Validate signature-envelope.schema.json & public-keys.schema.json (positive + negative)") {
+            let validSig: JSONValue = .object([
+                "algorithm": .string("ed25519"),
+                "keyId": .string("key-2026-01"),
+                "signature": .string(String(repeating: "A", count: 86) + "=="),
+            ])
+            try self.requireSchema(validSig, schemaName: "signature-envelope.schema.json", label: "valid signature envelope")
+
+            let badSig: JSONValue = .object([
+                "algorithm": .string("rsa"),
+                "keyId": .string("key-2026-01"),
+                "signature": .string("short"),
+            ])
+            try self.require(
+                !JSONSchemaValidator.validate(badSig, against: self.schemas["signature-envelope.schema.json"]!).isEmpty,
+                "signature-envelope.schema.json must reject non-ed25519 / malformed signature"
+            )
+
+            let validKeys: JSONValue = .array([
+                .object([
+                    "keyId": .string("key-2026-01"),
+                    "algorithm": .string("Ed25519"),
+                    "role": .string("current"),
+                    "publicKeyBase64": .string(String(repeating: "A", count: 43) + "="),
+                ]),
+                .object([
+                    "keyId": .string("key-2026-02"),
+                    "algorithm": .string("Ed25519"),
+                    "role": .string("next"),
+                    "publicKeyBase64": .string(String(repeating: "B", count: 43) + "="),
+                    "notAfter": .string("2027-06-07T08:00:00Z"),
+                ]),
+            ])
+            try self.requireSchema(validKeys, schemaName: "public-keys.schema.json", label: "valid dual public keys")
+            try self.require(
+                !JSONSchemaValidator.validate(.array([]), against: self.schemas["public-keys.schema.json"]!).isEmpty,
+                "public-keys.schema.json must reject empty array"
+            )
+        }
     }
 
     // MARK: - Stage 2: Live HTTP Wire v1 Suite
@@ -626,6 +668,20 @@ public final class ConformanceSuite {
             }
             if let ct = h.json?["cached_turns"]?.intValue {
                 try self.require(ct == 1, "Expected cached_turns==1 after system_prompt_changed reset, got \(ct)")
+            }
+        }
+
+        if serverReasoning {
+            check("[\(label)] action_only over non-empty reasoning history returns HTTP 409 (ActionOnlyViolation)") {
+                let reqConflict = self.buildTurnRequest(systemPrompt: sysPromptB, imageURI: imageURI, actionOnly: true)
+                let rConflict = try client.request(method: "POST", path: "/v1/chat/completions", body: reqConflict)
+                try self.require(
+                    rConflict.statusCode == 409,
+                    "action_only=true with non-empty reasoning history expected HTTP 409, got \(rConflict.statusCode) (\(rConflict.bodyString.prefix(200)))"
+                )
+                if let j = rConflict.json {
+                    try self.require(j["detail"] != nil || j["error"] != nil, "409 ActionOnlyViolation must include 'detail' or 'error': \(j)")
+                }
             }
         }
 

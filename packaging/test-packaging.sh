@@ -82,9 +82,21 @@ INDEX="${OUT_DIR}/index.json"
 INDEX_SIG="${OUT_DIR}/index.json.sig"
 ARCHIVE="${OUT_DIR}/macover-lumine-${VERSION}-arm64.tar.gz"
 
-echo "[5/11] Verifying clean bundle and extracted tar.gz archive..."
+echo "[5/11] Verifying clean bundle, .sig envelopes, and extracted tar.gz archive..."
 "$ED25519_BIN" verify --public-keys "$DUAL_PUBKEYS" --input "$MANIFEST" --sig "$MANIFEST_SIG" >/dev/null
 "$ED25519_BIN" verify --public-keys "$DUAL_PUBKEYS" --input "$INDEX" --sig "$INDEX_SIG" >/dev/null
+jq -e '.algorithm == "ed25519" and (.keyId | length > 0) and (.signature | test("^[A-Za-z0-9+/]{86}==$"))' "$MANIFEST_SIG" >/dev/null
+jq -e '.algorithm == "ed25519" and (.keyId | length > 0) and (.signature | test("^[A-Za-z0-9+/]{86}==$"))' "$INDEX_SIG" >/dev/null
+
+# Verify --channel whitelist rejects unsupported channel names (ML-ADR-0010).
+set +e
+CHANNEL_ERR="$(bash "$PACKAGE_SCRIPT" --binary "$BINARY" --version "0.2.1" --out-dir "${WORK_DIR}/bad-channel" --channel nightly 2>&1)"
+CHANNEL_RC=$?
+set -e
+if [[ "$CHANNEL_RC" -ne 2 ]]; then
+    echo "FAIL: expected exit code 2 for --channel nightly, got ${CHANNEL_RC}: ${CHANNEL_ERR}" >&2
+    exit 1
+fi
 "$ED25519_BIN" verify-bundle \
     --index "$INDEX" \
     --index-sig "$INDEX_SIG" \

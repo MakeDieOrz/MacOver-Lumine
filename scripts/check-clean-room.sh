@@ -66,6 +66,14 @@ while IFS= read -r -d '' rel_path; do
             ;;
     esac
 
+    # Swift-first mainline guard: .py files are forbidden outside tools/offline-convert/ (ML-ADR-0008).
+    case "$lower_path" in
+        tools/offline-convert/*) ;;
+        *.py)
+            report_violation "[swift-first] ${rel_path}: Python files are forbidden outside tools/offline-convert/ (ML-ADR-0008)"
+            ;;
+    esac
+
     # Forbidden directory segments (models/, *.mlpackage/, *.mlmodelc/, *.framework/, *.xcframework/).
     case "/${lower_path}" in
         */models/*)
@@ -121,6 +129,16 @@ while IFS= read -r -d '' rel_path; do
             report_violation "[clean-room] ${rel_path}:${hit%%:*}: forbidden PlayCover/PlayTools code pattern"
         fi
     fi
+
+    # Swift-first mainline guard: shell scripts & CI workflows outside tools/offline-convert/ must not invoke python/python3.
+    case "$lower_path" in
+        tools/offline-convert/*) ;;
+        *.sh|*.bash|*.zsh|.github/workflows/*.yml|.github/workflows/*.yaml)
+            if hit="$(grep -nE '^[[:space:]]*[^#]*([[:space:];|&(]|^)python3?([[:space:]]|$)' -- "$rel_path" | head -n 1)" && [[ -n "$hit" ]]; then
+                report_violation "[swift-first] ${rel_path}:${hit%%:*}: python/python3 invocation is forbidden in mainline scripts/CI (ML-ADR-0008)"
+            fi
+            ;;
+    esac
 done < <(git ls-files -z)
 
 if [[ "$VIOLATIONS" -gt 0 ]]; then

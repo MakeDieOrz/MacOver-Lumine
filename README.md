@@ -13,25 +13,30 @@
 - **Endpoint-First，先通远程再落本地**：Wire 协议 v1 完全兼容上游 [LumineResearch/Lumine2](https://github.com/LumineResearch/Lumine2) 服务端接口（`GET /health`、`POST /reset`、`POST /v1/chat/completions`），确保 8–16GB 及所有 Mac 用户从 Day 1 起即可直连远程 GPU 服务端。
 - **无 Developer ID 自签信任链**：不依赖 Apple Developer ID / 公证 / `.app` 包装。采用静态链接 arm64 二进制 `codesign -s - --options runtime` + 内嵌 `mlx.metallib` SHA-256 + Ed25519 签名 `manifest.json` / `index.json`（双公钥轮换 + 吊销表）+ `POSIX_SPAWN_START_SUSPENDED` 下的 `cdhash` 钉扎校验。
 
-## 规划目录结构
+## 目录结构与工程指南
+
+- 开发者与 Agent 规范：[AGENTS.md](AGENTS.md)（[中文对照版 AGENTS.zh-CN.md](AGENTS.zh-CN.md)）
+- 上游许可证审计：[docs/compliance/upstream-license-audit.md](docs/compliance/upstream-license-audit.md)
 
 ```text
 MacOver-Lumine/
-├── docs/adr/        # 已定稿的架构决策记录（ML-ADR-NNNN）
-├── contract/        # 单一真源：openapi.yaml、JSON Schema、CC0 fixtures（contract-vX）、conformance 套件
-├── server-swift/    # SwiftPM：LumineSASHCore + macover-lumine-server（基于 ml-explore/mlx-swift-lm）
-├── proto-python/    # 仅限开发期基准摸底使用的 Python mlx-vlm 原型（不面向终端用户分发）
-├── mock/            # 零算力确定性回放 Mock Server（用于 8GB Mac 本地开发与端到端签名安装验证）
-├── eval/            # 200 帧离线数值对齐评测集（KL / MAE / Jaccard）与吞吐/热稳态基准脚本
-├── prompts/         # 游戏语义 System Prompt 模板库
-└── packaging/       # 版本化目录打包、codesign、manifest/index 生成与 Ed25519 离线签名流水线
+├── docs/adr/            # 已定稿的架构决策记录（ML-ADR-NNNN）
+├── docs/compliance/     # 上游许可证审计与合规清单
+├── contract/            # 单一真源：openapi.yaml、JSON Schema、CC0 fixtures（contract-vX）、SwiftPM conformance 套件
+├── mock/                # 零算力确定性回放 SwiftPM Mock Server（用于 8GB Mac 本地开发与端到端签名安装验证）
+├── eval/                # 200 帧离线数值对齐 SwiftPM 评测套件（KL / MAE / Jaccard）与阈值校验
+├── prompts/             # 游戏语义 System Prompt 模板 Schema 与清洁室示例
+├── packaging/           # SwiftPM ed25519-tool、版本化目录打包、codesign、manifest/index 生成与防篡改自检
+├── scripts/             # 纯 POSIX 清洁室与主线纯 Swift 守卫脚本
+├── server-swift/        # [M3] SwiftPM：LumineSASHCore + macover-lumine-server（基于 ml-explore/mlx-swift-lm）
+└── tools/offline-convert/ # [M3 规划] 仅限云端离线使用的 AWQ 转换、action_dfa.bin 导出与一次性 PyTorch 黄金参考脚本
 ```
 
 ## 里程碑路线（跳过独立 M0，直接 M1 起步）
 
 - **M1（远程闭环与安全执行）**：Contract v1 + Mock 回放服 + 上游许可证核查；`MacOver` 侧直接用远程原版服务端跑通闭环与域差距验证。
 - **M2（宿主产品化与外部运行时安装链）**：以打包签名后的 `mock/` 服务端作为首个模块，完整验证下载、验签、隔离、spawn 与 `cdhash` 链路。
-- **M3（Apple Silicon 本地 Swift MLX 服务端）**：先以 1–2 天云 Mac（M-Max ≥36GB）基准作为入口门槛，通过后落地纯 Swift SASH（BF16 可滑动 M-RoPE KV + `MambaCache` 物化快照 + `ActionDFA` 稀疏动作头 + `AWQ mixed_4_6`）。
+- **M3（Apple Silicon 本地 Swift MLX 服务端）**：先以 1–2 天云 Mac（M-Max ≥36GB）纯 Swift `mlx-swift-lm` 基准作为入口门槛（`ML-ADR-0008`），通过后落地纯 Swift SASH（BF16 可滑动 M-RoPE KV + `MambaCache` 物化快照 + `ActionDFA` 稀疏动作头 + `AWQ mixed_4_6`）。
 - **M4（可选体验增强）**：Reasoning 帧 `VisionFeatureCache` 与低成本旁路优化。
 
 ## ADR 治理规范（ADR-as-Issue）

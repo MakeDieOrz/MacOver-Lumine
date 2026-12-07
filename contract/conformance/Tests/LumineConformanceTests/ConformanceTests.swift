@@ -66,7 +66,7 @@ final class ConformanceTests: XCTestCase {
         let suite = ConformanceSuite(contractDir: repoContractDir(), quiet: true)
         suite.runOfflineValidation()
         XCTAssertEqual(suite.failed, 0, "Offline validation failures: \(suite.failures)")
-        XCTAssertEqual(suite.passed, 9)
+        XCTAssertEqual(suite.passed, 10)
     }
 
     func testHTTPWireClientOverTCPAndChunkedResponse() throws {

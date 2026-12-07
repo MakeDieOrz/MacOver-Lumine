@@ -366,6 +366,27 @@ public final class MockSessionEngine: @unchecked Sendable {
             )
         }
 
+        // Upstream sash/server.py parity (ML-ADR-0009): requesting action_only=true over
+        // non-empty reasoning history without POST /reset returns 409 ActionOnlyViolation.
+        if config.reasoning && validated.actionOnlyRequested && !preTurnReasoningHistory.isEmpty {
+            let latencyMs = (nowUptime() - start) * 1000.0
+            let msg = "ActionOnlyViolation: action_only=true requires POST /reset when reasoning history is non-empty"
+            logger.log(
+                level: .warn,
+                event: .error,
+                turn: preTurnTotal,
+                latencyMs: latencyMs,
+                message: msg,
+                detail: "action_only_violation"
+            )
+            return HTTPResponse.jsonError(
+                statusCode: 409,
+                message: msg,
+                type: "conflict_error",
+                code: "action_only_violation"
+            )
+        }
+
         logger.log(level: .debug, event: .busy, turn: preTurnTotal + 1, latencyMs: nil)
 
         // Optional deterministic delay while holding the single concurrency slot (for 409 tests).

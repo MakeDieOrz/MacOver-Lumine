@@ -241,13 +241,30 @@ struct SessionAndSASHTests {
         #expect(parts[0]["turn"] as? Int == 0)
         #expect(parts[0]["bytes"] as? Int == 70) // 1x1 PNG decoded size (96 b64 chars, == pad)
 
-        // Turn 2 with action_only: true -> strips thought, emits decoder_policy, increments action_frames
+        // Turn 2 with action_only: true while reasoning history is non-empty -> 409 ActionOnlyViolation
+        let r2Conflict = engine.handle(HTTPRequest(
+            method: "POST",
+            rawTarget: "/v1/chat/completions",
+            path: "/v1/chat/completions",
+            body: TestFixtures.validChatBody(actionOnly: true, includeReasoningContext: true)
+        ))
+        #expect(r2Conflict.statusCode == 409)
+        let conflictJson = try #require(JSONSerialization.jsonObject(with: r2Conflict.body) as? [String: Any])
+        #expect((conflictJson["detail"] as? String)?.contains("ActionOnlyViolation") == true)
+        let conflictErr = try #require(conflictJson["error"] as? [String: Any])
+        #expect(conflictErr["code"] as? String == "action_only_violation")
+
+        // Reset session, then send action_only: true -> strips thought, emits decoder_policy
+        let resetResp = engine.handle(HTTPRequest(method: "POST", rawTarget: "/reset", path: "/reset"))
+        #expect(resetResp.statusCode == 200)
+
         let r2 = engine.handle(HTTPRequest(
             method: "POST",
             rawTarget: "/v1/chat/completions",
             path: "/v1/chat/completions",
             body: TestFixtures.validChatBody(actionOnly: true, includeReasoningContext: true)
         ))
+        #expect(r2.statusCode == 200)
         let j2 = try #require(JSONSerialization.jsonObject(with: r2.body) as? [String: Any])
         let content2 = try #require(((j2["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String)
         #expect(!content2.contains("<|thought_start|>"))
@@ -262,7 +279,7 @@ struct SessionAndSASHTests {
         #expect(policy["reasoning_tokens_generated"] as? Int == 0)
 
         let ctx2 = try #require(j2["reasoning_context"] as? [String: Any])
-        #expect(ctx2["action_frames_before_current"] as? Int == 1)
+        #expect(ctx2["action_frames_before_current"] as? Int == 0)
     }
 
     @Test("Inactivity beyond --idle-reset-secs resets session and logs idle_reset")

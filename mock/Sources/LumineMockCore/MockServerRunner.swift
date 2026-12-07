@@ -116,6 +116,26 @@ public enum MockServerRunner {
         let boundEndpoint: BoundEndpoint
         do {
             boundEndpoint = try server.start()
+        } catch let err as SocketHTTPServer.ServerError {
+            let exitCode: MockExitCode
+            let detail: String
+            switch err {
+            case .socketPathTooLong, .invalidAddress:
+                exitCode = .badArguments
+                detail = "invalid_transport_arguments"
+            default:
+                exitCode = .engineError
+                detail = "bind_failed"
+            }
+            logger.log(
+                level: .error,
+                event: .error,
+                turn: 0,
+                message: String(describing: err),
+                detail: detail,
+                exitCode: exitCode.rawValue
+            )
+            return exitCode.rawValue
         } catch {
             logger.log(
                 level: .error,

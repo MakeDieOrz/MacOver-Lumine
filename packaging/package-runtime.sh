@@ -30,7 +30,7 @@ Optional:
   --base-url <url>           Base release URL for archive/manifest links
   --not-after <iso8601>      Explicit UTC ISO-8601 index expiry (default: now + 90 days)
   --not-after-days <days>    Days until index expiry if --not-after omitted (default: 90)
-  --channel <name>           Release channel: stable|beta|nightly (default: stable)
+  --channel <name>           Release channel: stable|beta|mock (default: stable)
   --ed25519-tool <path>      Prebuilt ed25519-tool executable path
 EOF
     exit 2
@@ -110,6 +110,13 @@ if [[ ! "$NOT_AFTER_DAYS" =~ ^[0-9]+$ ]]; then
     echo "error: --not-after-days must be a non-negative integer" >&2
     exit 2
 fi
+case "$CHANNEL" in
+    stable|beta|mock) ;;
+    *)
+        echo "error: --channel '$CHANNEL' must be one of: stable, beta, mock" >&2
+        exit 2
+        ;;
+esac
 
 # Resolve keyId from private key JSON if provided.
 if [[ -n "$PRIVATE_KEY" ]]; then
