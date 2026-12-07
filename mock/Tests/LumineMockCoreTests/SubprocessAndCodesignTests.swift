@@ -353,4 +353,52 @@ struct SubprocessAndCodesignTests {
         let ntErrText = try #require(String(data: ntErr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8))
         #expect(ntErrText.contains("\"missing_stdin_token\""))
     }
+
+    @Test("Named FIFO (mkfifo) stdin writer close delivers EOF via kqueue and exits 0 promptly")
+    func namedFifoStdinEOFSucceedsPromptly() throws {
+        let binary = try mockServerBinaryURL()
+        let tempDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ml-fifo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let inFifo = tempDir.appendingPathComponent("in.fifo").path
+        let outFifo = tempDir.appendingPathComponent("out.fifo").path
+        #expect(Darwin.mkfifo(inFifo, 0o600) == 0)
+        #expect(Darwin.mkfifo(outFifo, 0o600) == 0)
+
+        let shellCmd = """
+        '\(binary.path)' --port 0 < '\(inFifo)' > '\(outFifo)' 2> '\(tempDir.path)/err.jsonl' &
+        SPID=$!
+        exec 3> '\(inFifo)'
+        exec 4< '\(outFifo)'
+        printf 'fifo-regression-token\\n' >&3
+        IFS= read -r HS <&4
+        printf '%s\\n' "$HS"
+        exec 3>&-
+        exec 4<&-
+        wait "$SPID"
+        """
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", shellCmd]
+        let outPipe = Pipe()
+        proc.standardOutput = outPipe
+        try proc.run()
+        defer {
+            if proc.isRunning { proc.terminate() }
+        }
+
+        let deadline = Date().addingTimeInterval(3.0)
+        while proc.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        try #require(!proc.isRunning, "Server hung on mkfifo stdin EOF")
+        #expect(proc.terminationStatus == 0)
+
+        let hsData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let hs = try JSONDecoder().decode(ReadyHandshake.self, from: hsData)
+        #expect(hs.ready == true)
+        #expect((hs.port ?? 0) > 0)
+    }
 }

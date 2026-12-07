@@ -175,36 +175,26 @@ public final class LifecycleMonitor: @unchecked Sendable {
     private func startStdinEOFThread(stdinFd: Int32) {
         let monitor = self
         let thread = Thread {
+            // Blocking read() detects EOF (n == 0) immediately on BOTH anonymous pipes and
+            // named FIFOs (mkfifo) on macOS XNU, whereas poll() and kqueue EVFILT_READ fail to
+            // wake up when writers close a mkfifo.
             var buf = [UInt8](repeating: 0, count: 256)
             while !monitor.isStopped() {
-                var pfd = pollfd(fd: stdinFd, events: Int16(POLLIN | POLLHUP | POLLERR), revents: 0)
-                let ready = Darwin.poll(&pfd, 1, 100)
+                let n = Darwin.read(stdinFd, &buf, buf.count)
                 if monitor.isStopped() {
                     return
                 }
-                if ready < 0 {
-                    if errno == EINTR { continue }
+                if n == 0 {
                     monitor.triggerShutdown(.stdinEOF)
                     return
                 }
-                if ready == 0 {
-                    continue
-                }
-                if (pfd.revents & Int16(POLLNVAL)) != 0 {
-                    monitor.triggerShutdown(.stdinEOF)
-                    return
-                }
-                if (pfd.revents & Int16(POLLIN)) != 0 {
-                    let n = Darwin.read(stdinFd, &buf, buf.count)
-                    if n == 0 {
-                        monitor.triggerShutdown(.stdinEOF)
-                        return
+                if n < 0 {
+                    let err = errno
+                    if err == EINTR { continue }
+                    if err == EAGAIN || err == EWOULDBLOCK {
+                        Thread.sleep(forTimeInterval: 0.05)
+                        continue
                     }
-                    if n < 0 && errno != EINTR && errno != EAGAIN {
-                        monitor.triggerShutdown(.stdinEOF)
-                        return
-                    }
-                } else if (pfd.revents & Int16(POLLHUP | POLLERR)) != 0 {
                     monitor.triggerShutdown(.stdinEOF)
                     return
                 }
