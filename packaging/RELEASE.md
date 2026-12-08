@@ -36,6 +36,10 @@ Private Ed25519 signing keys are stored **only** inside the protected GitHub Env
 ## 4. Standard CI Release & Local Signed Fallback
 
 - **Standard CI Release**: push an annotated SemVer tag (`git tag -a vX.Y.Z -m ... && git push origin vX.Y.Z`) to trigger [`.github/workflows/release.yml`](../.github/workflows/release.yml), then approve the `release-signing` deployment in GitHub Actions.
-- **Local Offline-Signed Fallback** (when GitHub hosted macOS arm64 runner capacity is congested):
+- **Local Build + Protected CI Signing Fallback** (when GitHub hosted macOS arm64 runner capacity is congested, without exporting private keys):
+  1. Build and locally self-verify on Apple Silicon (`bash packaging/build-server-swift.sh --out-dir /tmp/ml-rel/bin --with-bench`), then package unsigned staged files via `bash packaging/package-runtime.sh --binary ... --metallib ... --version <ver> --channel <beta|stable|mock> --public-keys packaging/public-keys.json --key-id key-2026-01 --out-dir /tmp/ml-rel/dist`.
+  2. Upload `macover-lumine-<ver>-arm64.tar.gz`, `manifest.json`, and `index.json` to a **Draft Release** `v<ver>` via `gh release create v<ver> ... --draft [--prerelease]`.
+  3. Trigger `gh workflow run release.yml --ref main -f version=<ver> -f channel=<ch> -f target=server-swift -f sign_draft_tag=v<ver>` and approve `release-signing`: `ubuntu-latest` downloads the draft assets, verifies archive/manifest/file integrity, stamps `keyId` + `manifestSha256` + `publicKeys`, computes OpenSSL Ed25519 `.sig` envelopes, uploads all 7 signed assets, and publishes the Release.
+- **Local Offline-Signed Fallback** (only if GitHub Actions is entirely unavailable; requires temporary offline key access):
   1. Build `mock` (or `server-swift`) and `packaging/ed25519-tool` in `-c release` and pass `lumine-conformance`.
   2. Package & sign in a temporary `0700` directory with `packaging/package-runtime.sh --private-key ... --public-keys packaging/public-keys.json`, verify with `ed25519-tool verify-bundle`, immediately delete the temporary private key file, generate `SHA256SUMS`, and publish via `gh release create`.

@@ -31,6 +31,11 @@ on:
         options:
           - mock
           - server-swift
+      sign_draft_tag:
+        description: "Optional existing draft release tag (e.g. v0.3.0-beta.1) containing locally built arm64 tar.gz, manifest.json, and index.json to verify, sign, and publish on ubuntu-latest"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ concurrency:
 jobs:
   build-and-stage:
     name: Build, Verify & Stage Unsigned Runtime (macos-latest arm64)
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.sign_draft_tag == '' }}
     runs-on: macos-latest
     timeout-minutes: 60
     outputs:
@@ -146,71 +152,206 @@ jobs:
   sign-and-publish:
     name: Manual-Approval Ed25519 Sign & Publish Release
     needs: build-and-stage
-    runs-on: macos-latest
+    if: ${{ always() && (needs.build-and-stage.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.sign_draft_tag != '' && needs.build-and-stage.result == 'skipped')) }}
+    runs-on: ubuntu-latest
     environment: release-signing
     permissions:
       contents: write
     timeout-minutes: 15
 
     steps:
-      - name: Download unsigned staging bundle
+      - name: Resolve signing inputs and fetch draft staged files when requested
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_TAG_INPUT: ${{ inputs.sign_draft_tag }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$DRAFT_TAG_INPUT" ]]; then
+            TAG_RE='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'
+            if [[ ! "$DRAFT_TAG_INPUT" =~ $TAG_RE ]]; then
+              echo "error: invalid sign_draft_tag '$DRAFT_TAG_INPUT'" >&2
+              exit 2
+            fi
+            VERSION="${DRAFT_TAG_INPUT#v}"
+            TAG_NAME="$DRAFT_TAG_INPUT"
+            IS_DRAFT_MODE="true"
+            SHOULD_PUBLISH="true"
+
+            IS_DRAFT="$(gh release view "$TAG_NAME" --json isDraft --jq '.isDraft')"
+            if [[ "$IS_DRAFT" != "true" ]]; then
+              echo "error: release '$TAG_NAME' must exist as an unpublished draft (isDraft=true), got '${IS_DRAFT}'." >&2
+              exit 1
+            fi
+
+            ARCHIVE_NAME="macover-lumine-${VERSION}-arm64.tar.gz"
+            rm -rf dist && mkdir -p dist
+            gh release download "$TAG_NAME" --dir dist \
+              --pattern "manifest.json" \
+              --pattern "index.json" \
+              --pattern "$ARCHIVE_NAME"
+            CHANNEL="$(jq -er '.versions[0].channel' dist/index.json)"
+          else
+            VERSION="${{ needs.build-and-stage.outputs.version }}"
+            TAG_NAME="${{ needs.build-and-stage.outputs.tag_name }}"
+            CHANNEL="${{ needs.build-and-stage.outputs.channel }}"
+            IS_DRAFT_MODE="false"
+            SHOULD_PUBLISH="${{ needs.build-and-stage.outputs.is_tag_push }}"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "is_draft_mode=${IS_DRAFT_MODE}" >> "$GITHUB_OUTPUT"
+          echo "should_publish=${SHOULD_PUBLISH}" >> "$GITHUB_OUTPUT"
+
+      - name: Download unsigned staging bundle from CI artifact
+        if: steps.meta.outputs.is_draft_mode != 'true'
         uses: actions/download-artifact@v4
         with:
-          name: lumine-staged-${{ needs.build-and-stage.outputs.version }}
+          name: lumine-staged-${{ steps.meta.outputs.version }}
           path: dist
 
-      - name: Sign manifest.json & index.json with protected Ed25519 key and verify bundle
+      - name: Verify staged archive/manifest integrity, Ed25519 sign (OpenSSL 3) & self-verify
         env:
           ED25519_PRIVATE_KEY_JSON: ${{ secrets.ED25519_PRIVATE_KEY_JSON }}
           ED25519_PUBLIC_KEYS_JSON: ${{ secrets.ED25519_PUBLIC_KEYS_JSON }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
+          set -euo pipefail
           if [[ -z "$ED25519_PRIVATE_KEY_JSON" || -z "$ED25519_PUBLIC_KEYS_JSON" ]]; then
             echo "error: ED25519_PRIVATE_KEY_JSON and ED25519_PUBLIC_KEYS_JSON secrets must be configured in the 'release-signing' Environment." >&2
             exit 1
           fi
-          chmod 0755 dist/ed25519-tool
-          KEY_DIR="$(mktemp -d /tmp/ml-release-keys-XXXXXX)"
-          trap 'rm -rf "$KEY_DIR"' EXIT
+
+          ARCHIVE_NAME="macover-lumine-${VERSION}-arm64.tar.gz"
+          [[ -f "dist/${ARCHIVE_NAME}" && -f "dist/manifest.json" && -f "dist/index.json" ]] || {
+            echo "error: dist/ is missing staged release inputs" >&2
+            exit 1
+          }
+
+          WORK_DIR="$(mktemp -d /tmp/ml-release-sign-XXXXXX)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
           umask 077
+          mkdir -p "${WORK_DIR}/keys" "${WORK_DIR}/extract"
+          KEY_DIR="${WORK_DIR}/keys"
           printf '%s\n' "$ED25519_PRIVATE_KEY_JSON" > "${KEY_DIR}/private.json"
           printf '%s\n' "$ED25519_PUBLIC_KEYS_JSON" > "${KEY_DIR}/public-keys.json"
 
-          KEY_ID="$(jq -er '.keyId | select(type == "string" and length > 0)' "${KEY_DIR}/private.json")"
-          VERSION="${{ needs.build-and-stage.outputs.version }}"
-          ARCHIVE_NAME="macover-lumine-${VERSION}-arm64.tar.gz"
+          # Verify manifest/index version, archive SHA-256 & size, and extracted bundle integrity.
+          M_VER="$(jq -er '.version' dist/manifest.json)"
+          M_ARCH="$(jq -er '.arch' dist/manifest.json)"
+          I_VER="$(jq -er '.versions[0].version' dist/index.json)"
+          EXP_ARCH_SHA="$(jq -er '.versions[0].archiveSha256' dist/index.json)"
+          EXP_ARCH_SIZE="$(jq -er '.versions[0].archiveSize' dist/index.json)"
+          [[ "$M_VER" == "$VERSION" && "$I_VER" == "$VERSION" && "$M_ARCH" == "arm64" ]] || {
+            echo "error: manifest/index version or arch mismatch" >&2
+            exit 1
+          }
 
-          # Stamp real keyId into manifest.json, update index.json manifestSha256 & publicKeys, then sign.
-          jq --arg keyId "$KEY_ID" '.keyId = $keyId' dist/manifest.json > "${KEY_DIR}/manifest.json"
-          mv "${KEY_DIR}/manifest.json" dist/manifest.json
-          MANIFEST_SHA256="$(/usr/bin/shasum -a 256 dist/manifest.json | awk '{print tolower($1)}')"
+          ACT_ARCH_SHA="$(sha256sum "dist/${ARCHIVE_NAME}" | awk '{print tolower($1)}')"
+          ACT_ARCH_SIZE="$(stat -c '%s' "dist/${ARCHIVE_NAME}")"
+          [[ "$ACT_ARCH_SHA" == "$EXP_ARCH_SHA" && "$ACT_ARCH_SIZE" == "$EXP_ARCH_SIZE" ]] || {
+            echo "error: archive digest/size mismatch against index.json" >&2
+            exit 1
+          }
+
+          tar -xzpf "dist/${ARCHIVE_NAME}" -C "${WORK_DIR}/extract"
+          BUNDLE_DIR="${WORK_DIR}/extract/versions/${VERSION}"
+          [[ -d "$BUNDLE_DIR" ]] || { echo "error: missing versions/${VERSION} inside archive" >&2; exit 1; }
+
+          NON_REG="$(find "$BUNDLE_DIR" ! -type d ! -type f)"
+          if [[ -n "$NON_REG" ]]; then
+            echo "error: non-regular file or symlink rejected inside bundle:" >&2
+            printf '%s\n' "$NON_REG" >&2
+            exit 1
+          fi
+
+          EXPECTED_PATHS="$(jq -r '.files[].path' dist/manifest.json | LC_ALL=C sort)"
+          ACTUAL_PATHS="$( (cd "$BUNDLE_DIR" && find . -type f | sed 's|^\./||' | LC_ALL=C sort) )"
+          if [[ "$EXPECTED_PATHS" != "$ACTUAL_PATHS" ]]; then
+            echo "error: extracted bundle paths do not match manifest.json files[]" >&2
+            exit 1
+          fi
+
+          jq -c '.files[]' dist/manifest.json | while IFS= read -r entry; do
+            F_PATH="$(printf '%s\n' "$entry" | jq -er '.path')"
+            F_SHA="$(printf '%s\n' "$entry" | jq -er '.sha256')"
+            F_SIZE="$(printf '%s\n' "$entry" | jq -er '.size')"
+            F_MODE="$(printf '%s\n' "$entry" | jq -er '.mode')"
+            [[ "$F_PATH" != /* && "$F_PATH" != *".."* ]] || { echo "error: unsafe path '$F_PATH'" >&2; exit 1; }
+            FULL_F="${BUNDLE_DIR}/${F_PATH}"
+            [[ -f "$FULL_F" ]] || { echo "error: missing file '$F_PATH'" >&2; exit 1; }
+            ACT_SHA="$(sha256sum "$FULL_F" | awk '{print tolower($1)}')"
+            ACT_SIZE="$(stat -c '%s' "$FULL_F")"
+            ACT_MODE="$(stat -c '%04a' "$FULL_F")"
+            [[ "$ACT_SHA" == "$F_SHA" && "$ACT_SIZE" == "$F_SIZE" && "$ACT_MODE" == "$F_MODE" ]] || {
+              echo "error: integrity mismatch on '$F_PATH' (sha/size/mode)" >&2
+              exit 1
+            }
+          done
+
+          METALLIB_SHA="$(jq -r '.metallibSha256 // empty' dist/manifest.json)"
+          if [[ -n "$METALLIB_SHA" ]]; then
+            MET_ENTRY_SHA="$(jq -er '.files[] | select(.path == "bin/mlx.metallib") | .sha256' dist/manifest.json)"
+            [[ "$MET_ENTRY_SHA" == "$METALLIB_SHA" ]] || {
+              echo "error: manifest metallibSha256 does not match files[bin/mlx.metallib].sha256" >&2
+              exit 1
+            }
+          fi
+
+          while IFS= read -r cdh; do
+            [[ "$cdh" =~ ^[0-9a-f]{40}$ ]] || { echo "error: invalid cdhash '$cdh'" >&2; exit 1; }
+            jq -e --arg cdh "$cdh" '.versions[0].cdhashes | index($cdh) != null' dist/index.json >/dev/null || {
+              echo "error: cdhash '$cdh' missing from index.json cdhashes[]" >&2
+              exit 1
+            }
+          done < <(jq -er '.executables[].cdhash' dist/manifest.json)
+
+          KEY_ID="$(jq -er '.keyId | select(type == "string" and length > 0)' "${KEY_DIR}/private.json")"
+          [[ "$KEY_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || { echo "error: invalid keyId '$KEY_ID'" >&2; exit 1; }
+
+          # Stamp real keyId into manifest.json, update index.json manifestSha256 & publicKeys, then sign raw JSON bytes.
+          jq --arg keyId "$KEY_ID" '.keyId = $keyId' dist/manifest.json > "${WORK_DIR}/manifest.json"
+          mv "${WORK_DIR}/manifest.json" dist/manifest.json
+          MANIFEST_SHA256="$(sha256sum dist/manifest.json | awk '{print tolower($1)}')"
 
           jq --arg keyId "$KEY_ID" --arg msha "$MANIFEST_SHA256" --slurpfile pks "${KEY_DIR}/public-keys.json" \
             '.keyId = $keyId | .versions[0].manifestSha256 = $msha | .publicKeys = $pks[0]' \
-            dist/index.json > "${KEY_DIR}/index.json"
-          mv "${KEY_DIR}/index.json" dist/index.json
+            dist/index.json > "${WORK_DIR}/index.json"
+          mv "${WORK_DIR}/index.json" dist/index.json
 
-          dist/ed25519-tool sign --private-key "${KEY_DIR}/private.json" --input dist/manifest.json --output dist/manifest.json.sig
-          dist/ed25519-tool sign --private-key "${KEY_DIR}/private.json" --input dist/index.json --output dist/index.json.sig
+          {
+            printf '\060\056\002\001\000\060\005\006\003\053\145\160\004\042\004\040'
+            jq -er '.privateKeyBase64' "${KEY_DIR}/private.json" | openssl base64 -d -A
+          } > "${KEY_DIR}/priv.der"
 
-          dist/ed25519-tool verify-bundle \
-            --index dist/index.json \
-            --index-sig dist/index.json.sig \
-            --manifest dist/manifest.json \
-            --manifest-sig dist/manifest.json.sig \
-            --public-keys "${KEY_DIR}/public-keys.json" \
-            --bundle-dir "dist/versions/${VERSION}"
+          PUB_B64="$(jq -er --arg keyId "$KEY_ID" '.[] | select(.keyId == $keyId) | (.publicKeyBase64 // .publicKey)' "${KEY_DIR}/public-keys.json")"
+          {
+            printf '\060\052\060\005\006\003\053\145\160\003\041\000'
+            printf '%s' "$PUB_B64" | openssl base64 -d -A
+          } > "${KEY_DIR}/pub.der"
+
+          for target in manifest.json index.json; do
+            SIG_B64="$(openssl pkeyutl -sign -rawin -inkey "${KEY_DIR}/priv.der" -keyform DER -in "dist/${target}" | openssl base64 -A)"
+            jq -n --arg keyId "$KEY_ID" --arg sig "$SIG_B64" \
+              '{algorithm: "ed25519", keyId: $keyId, signature: $sig}' > "dist/${target}.sig"
+            printf '%s' "$SIG_B64" | openssl base64 -d -A > "${WORK_DIR}/${target}.sig.bin"
+            openssl pkeyutl -verify -rawin -pubin -inkey "${KEY_DIR}/pub.der" -keyform DER \
+              -in "dist/${target}" -sigfile "${WORK_DIR}/${target}.sig.bin"
+          done
 
           cp "${KEY_DIR}/public-keys.json" dist/public-keys.json
           (
             cd dist
-            /usr/bin/shasum -a 256 "$ARCHIVE_NAME" manifest.json manifest.json.sig index.json index.json.sig public-keys.json > SHA256SUMS
+            sha256sum "$ARCHIVE_NAME" manifest.json manifest.json.sig index.json index.json.sig public-keys.json > SHA256SUMS
           )
           ls -la dist
 
       - name: Upload signed release artifact (dry-run or release archive)
         uses: actions/upload-artifact@v4
         with:
-          name: lumine-signed-${{ needs.build-and-stage.outputs.version }}
+          name: lumine-signed-${{ steps.meta.outputs.version }}
           path: |
             dist/macover-lumine-*.tar.gz
             dist/manifest.json
@@ -221,13 +362,14 @@ jobs:
             dist/SHA256SUMS
           retention-days: 30
 
-      - name: Publish GitHub Release (on tag push)
-        if: needs.build-and-stage.outputs.is_tag_push == 'true'
+      - name: Publish GitHub Release (on tag push or draft-tag dispatch)
+        if: steps.meta.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${{ needs.build-and-stage.outputs.version }}"
-          TAG="${{ needs.build-and-stage.outputs.tag_name }}"
+          set -euo pipefail
+          VERSION="${{ steps.meta.outputs.version }}"
+          TAG="${{ steps.meta.outputs.tag_name }}"
           PRERELEASE_FLAG=()
           if [[ "$VERSION" == *-* ]]; then
             PRERELEASE_FLAG=(--prerelease)
@@ -243,9 +385,12 @@ jobs:
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            if [[ "${{ steps.meta.outputs.is_draft_mode }}" == "true" ]]; then
+              gh release edit "$TAG" --draft=false "${PRERELEASE_FLAG[@]}"
+            fi
           else
             gh release create "$TAG" "${ASSETS[@]}" \
               "${PRERELEASE_FLAG[@]}" \
               --title "MacOver-Lumine ${TAG}" \
-              --notes "Signed runtime release (${{ needs.build-and-stage.outputs.channel }} channel). Verified via Hardened Runtime ad-hoc codesign + Ed25519 trust chain."
+              --notes "Signed runtime release (${{ steps.meta.outputs.channel }} channel). Verified via Hardened Runtime ad-hoc codesign + Ed25519 trust chain."
           fi
