@@ -26,10 +26,11 @@ on:
       target:
         description: "Runtime binary target to package"
         required: true
-        default: mock
+        default: server-swift
         type: choice
         options:
           - mock
+          - server-swift
 
 permissions:
   contents: read
@@ -42,12 +43,13 @@ jobs:
   build-and-stage:
     name: Build, Verify & Stage Unsigned Runtime (macos-latest arm64)
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.meta.outputs.version }}
       channel: ${{ steps.meta.outputs.channel }}
       tag_name: ${{ steps.meta.outputs.tag_name }}
       is_tag_push: ${{ steps.meta.outputs.is_tag_push }}
+      target: ${{ steps.meta.outputs.target }}
 
     steps:
       - name: Checkout repository
@@ -59,13 +61,23 @@ jobs:
           if [[ "${{ github.event_name }}" == "push" ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
             VERSION="${TAG_NAME#v}"
-            CHANNEL="mock"
             IS_TAG="true"
+            if [[ "$TAG_NAME" == *mock* ]]; then
+              TARGET="mock"
+              CHANNEL="mock"
+            elif [[ "$VERSION" == *-* ]]; then
+              TARGET="server-swift"
+              CHANNEL="beta"
+            else
+              TARGET="server-swift"
+              CHANNEL="stable"
+            fi
           else
             VERSION="${{ inputs.version }}"
             VERSION="${VERSION#v}"
             TAG_NAME="v${VERSION}"
             CHANNEL="${{ inputs.channel }}"
+            TARGET="${{ inputs.target }}"
             IS_TAG="false"
           fi
           SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
@@ -77,21 +89,30 @@ jobs:
           echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "is_tag_push=${IS_TAG}" >> "$GITHUB_OUTPUT"
+          echo "target=${TARGET}" >> "$GITHUB_OUTPUT"
 
       - name: Run clean-room and Swift-first guard
         run: bash scripts/check-clean-room.sh
 
-      - name: Validate schemas and run conformance against built runtime
+      - name: Validate schemas and build/verify selected runtime
         run: |
           swift run --package-path contract/conformance lumine-conformance --validate-schemas-only --contract-dir contract
-          swift test --package-path mock
-          swift build --package-path mock -c release
-          BIN_DIR="$(swift build --package-path mock -c release --show-bin-path)"
-          MOCK_BIN="${BIN_DIR}/macover-lumine-mock-server"
-          swift run --package-path contract/conformance lumine-conformance \
-            --server-bin "$MOCK_BIN" \
-            --fixtures-dir contract/fixtures
-          echo "RUNTIME_BIN=${MOCK_BIN}" >> "$GITHUB_ENV"
+          if [[ "${{ steps.meta.outputs.target }}" == "server-swift" ]]; then
+            mkdir -p /tmp/ml-release-build
+            bash packaging/build-server-swift.sh --out-dir /tmp/ml-release-build --with-bench
+            echo "RUNTIME_BIN=/tmp/ml-release-build/macover-lumine-server" >> "$GITHUB_ENV"
+            echo "RUNTIME_METALLIB=/tmp/ml-release-build/mlx.metallib" >> "$GITHUB_ENV"
+          else
+            swift test --package-path mock
+            swift build --package-path mock -c release
+            BIN_DIR="$(swift build --package-path mock -c release --show-bin-path)"
+            MOCK_BIN="${BIN_DIR}/macover-lumine-mock-server"
+            swift run --package-path contract/conformance lumine-conformance \
+              --server-bin "$MOCK_BIN" \
+              --fixtures-dir contract/fixtures
+            echo "RUNTIME_BIN=${MOCK_BIN}" >> "$GITHUB_ENV"
+            echo "RUNTIME_METALLIB=" >> "$GITHUB_ENV"
+          fi
 
       - name: Build ed25519-tool and stage unsigned versioned directory
         run: |
@@ -100,11 +121,17 @@ jobs:
           TOOL_BIN="$(swift build --package-path packaging/ed25519-tool -c release --show-bin-path)/ed25519-tool"
           rm -rf dist
           mkdir -p dist
+          METALLIB_ARGS=()
+          if [[ -n "${RUNTIME_METALLIB:-}" ]]; then
+            METALLIB_ARGS=(--metallib "$RUNTIME_METALLIB")
+          fi
+          bash packaging/test-packaging.sh --binary "$RUNTIME_BIN" ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"}
           bash packaging/package-runtime.sh \
             --binary "$RUNTIME_BIN" \
             --version "${{ steps.meta.outputs.version }}" \
             --out-dir dist \
             --channel "${{ steps.meta.outputs.channel }}" \
+            ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"} \
             --ed25519-tool "$TOOL_BIN"
           cp "$TOOL_BIN" dist/ed25519-tool
           ls -la dist

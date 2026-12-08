@@ -28,9 +28,33 @@ MacOver-Lumine/
 ├── prompts/             # 游戏语义 System Prompt 模板 Schema 与清洁室示例
 ├── packaging/           # SwiftPM ed25519-tool、版本化目录打包、codesign、manifest/index 生成与防篡改自检
 ├── scripts/             # 纯 POSIX 清洁室与主线纯 Swift 守卫脚本
-├── server-swift/        # [M3] SwiftPM：LumineSASHCore + macover-lumine-server（基于 ml-explore/mlx-swift-lm）
-└── tools/offline-convert/ # [M3 规划] 仅限云端离线使用的 AWQ 转换、action_dfa.bin 导出与一次性 PyTorch 黄金参考脚本
+├── server-swift/        # [M3] SwiftPM：LumineSASHCore + macover-lumine-server + lumine-bench（基于 ml-explore/mlx-swift-lm）
+└── tools/offline-convert/ # [M3] 仅限云端离线使用的 AWQ 转换、action_dfa.bin 导出与一次性 PyTorch 黄金参考脚本
 ```
+
+## M3 构建、本机权重转换与验证命令
+
+- **构建并打包含内嵌 SHA-256 的 `macover-lumine-server` + `mlx.metallib`（须使用 Xcode 编译 Metal shader）**：
+  ```sh
+  bash packaging/build-server-swift.sh --out-dir /tmp/ml-m3-build --with-bench
+  ```
+- **8 GB 本机微型同架构模型冒烟与基准（豁免 ≥24 GB 门槛仅用于微型测试）**：
+  ```sh
+  /tmp/ml-m3-build/macover-lumine-server --generate-tiny-model /tmp/ml-tiny-model
+  /tmp/ml-m3-build/lumine-bench --model-dir /tmp/ml-tiny-model --allow-low-memory --steps 5 --resolution 448p
+  ```
+- **用户下载 HuggingFace 原版权重后在本机纯 Swift 逐分片转 MLX（无 Python，单分片流式低内存峰值）**：
+  ```sh
+  macover-lumine-server --convert-weights \
+    --src /path/to/hf/Lumine2 \
+    --dst /path/to/Lumine2-64536d01-mixed_4_6 \
+    --quant mixed_4_6
+  ```
+  > 注：本机流式转换采用标准 RTN group-64 `mixed_4_6`（ViT 保留 BF16）；追求 24 GB Mac 最高战斗精度仍建议使用云端 `tools/offline-convert/convert_awq_mixed_4_6.py` 产出的 AWQ 校准权重。
+- **≥36 GB 云端 Mac Go/No-Go 门禁基准**：
+  ```sh
+  /tmp/ml-m3-build/lumine-bench --model-dir /path/to/Lumine2-64536d01-mixed_4_6 --resolution 448p --steps 30 --json-out /tmp/bench-448p.json
+  ```
 
 ## 里程碑路线（跳过独立 M0，直接 M1 起步）
 

@@ -99,3 +99,31 @@ jobs:
 
       - name: Run offline numerical parity eval SwiftPM tests
         run: swift test --package-path eval
+
+  verify-server-swift:
+    name: Verify Local MLX Server Build, Metallib Guard & Tiny-Model SASH (macos-latest arm64)
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build macover-lumine-server + mlx.metallib and test exit-4 guard
+        run: |
+          mkdir -p /tmp/ci-server-swift
+          bash packaging/build-server-swift.sh --out-dir /tmp/ci-server-swift --with-bench
+
+      - name: Run LumineSASHCore unit & tiny-model integration tests
+        run: |
+          cd server-swift
+          xcodebuild test \
+            -scheme MacOverLumineServer-Package \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData \
+            -jobs 2 \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES
+
+      - name: Run packaging trust-chain self-test with real mlx.metallib
+        run: bash packaging/test-packaging.sh --binary /tmp/ci-server-swift/macover-lumine-server --metallib /tmp/ci-server-swift/mlx.metallib

@@ -1,0 +1,7 @@
+# Offline conversion dependencies (cloud / >=36 GB Mac only, never used in CI)
+torch>=2.5.0
+transformers>=5.0.0
+safetensors>=0.4.5
+numpy>=1.26.0
+pillow>=10.0.0
+huggingface-hub>=0.25.0

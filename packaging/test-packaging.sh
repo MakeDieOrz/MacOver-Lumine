@@ -11,11 +11,13 @@ PACKAGE_SCRIPT="${SCRIPT_DIR}/package-runtime.sh"
 command -v jq >/dev/null 2>&1 || { echo "error: jq is required" >&2; exit 1; }
 
 BINARY=""
+METALLIB=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --binary) BINARY="${2:-}"; shift 2 ;;
+        --metallib) METALLIB="${2:-}"; shift 2 ;;
         -h|--help)
-            echo "Usage: test-packaging.sh [--binary <arm64-mach-o-path>]" >&2
+            echo "Usage: test-packaging.sh [--binary <arm64-mach-o-path>] [--metallib <mlx.metallib-path>]" >&2
             exit 0
             ;;
         *)
@@ -65,6 +67,12 @@ jq -s '.[0].role = "current" | .[1].role = "next" | [.[0], .[1]]' \
 OUT_DIR="${WORK_DIR}/release"
 VERSION="0.2.0"
 
+METALLIB_ARGS=()
+if [[ -n "$METALLIB" ]]; then
+    [[ -f "$METALLIB" ]] || { echo "error: --metallib not found: $METALLIB" >&2; exit 2; }
+    METALLIB_ARGS=(--metallib "$METALLIB")
+fi
+
 echo "[4/11] Packaging runtime with codesign -s - --options runtime and Ed25519 signatures..."
 bash "$PACKAGE_SCRIPT" \
     --binary "$BINARY" \
@@ -73,6 +81,7 @@ bash "$PACKAGE_SCRIPT" \
     --private-key "${KEYS_DIR}/key-current-2026.private.json" \
     --key-id "key-current-2026" \
     --public-keys "$DUAL_PUBKEYS" \
+    ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"} \
     --ed25519-tool "$ED25519_BIN"
 
 BUNDLE_DIR="${OUT_DIR}/versions/${VERSION}"
@@ -235,5 +244,20 @@ expect_verify_fail "wrong public key (same keyId)" "signature verification faile
     --index "$INDEX" --index-sig "$INDEX_SIG" \
     --manifest "$MANIFEST" --manifest-sig "$MANIFEST_SIG" \
     --public-keys "$SUBST_PUBKEYS" --bundle-dir "$BUNDLE_DIR"
+
+if [[ -n "$METALLIB" ]]; then
+    echo "[11b] Testing rejection: tampered bin/mlx.metallib..."
+    TAMPER_MTL_DIR="${WORK_DIR}/bundle-tamper-metallib"
+    clone_bundle "$TAMPER_MTL_DIR"
+    TAMPER_MTL="${TAMPER_MTL_DIR}/bin/mlx.metallib"
+    MTL_SIZE="$(/usr/bin/stat -f '%z' "$TAMPER_MTL")"
+    LAST_MTL_HEX="$(tail -c 1 "$TAMPER_MTL" | od -An -tx1 | tr -d ' \n')"
+    if [[ "$LAST_MTL_HEX" == "ff" ]]; then MTL_BYTE='\376'; else MTL_BYTE='\377'; fi
+    printf "$MTL_BYTE" | dd of="$TAMPER_MTL" bs=1 seek=$((MTL_SIZE - 1)) count=1 conv=notrunc 2>/dev/null
+    expect_verify_fail "tampered mlx.metallib" "SHA-256 mismatch" \
+        --index "$INDEX" --index-sig "$INDEX_SIG" \
+        --manifest "$MANIFEST" --manifest-sig "$MANIFEST_SIG" \
+        --public-keys "$DUAL_PUBKEYS" --bundle-dir "$TAMPER_MTL_DIR"
+fi
 
 echo "ALL PACKAGING AND TRUST-CHAIN TESTS PASSED."
