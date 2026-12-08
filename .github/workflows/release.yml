@@ -164,6 +164,7 @@ jobs:
         id: meta
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           DRAFT_TAG_INPUT: ${{ inputs.sign_draft_tag }}
         run: |
           set -euo pipefail
@@ -366,6 +367,7 @@ jobs:
         if: steps.meta.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           VERSION="${{ steps.meta.outputs.version }}"
