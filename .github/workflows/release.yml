@@ -131,6 +131,10 @@ jobs:
           if [[ -n "${RUNTIME_METALLIB:-}" ]]; then
             METALLIB_ARGS=(--metallib "$RUNTIME_METALLIB")
           fi
+          WEIGHTS_ARGS=()
+          if [[ "${{ steps.meta.outputs.target }}" == "server-swift" && -f "packaging/upstream-weights.json" ]]; then
+            WEIGHTS_ARGS=(--weights-json "packaging/upstream-weights.json")
+          fi
           bash packaging/test-packaging.sh --binary "$RUNTIME_BIN" ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"}
           bash packaging/package-runtime.sh \
             --binary "$RUNTIME_BIN" \
@@ -138,6 +142,7 @@ jobs:
             --out-dir dist \
             --channel "${{ steps.meta.outputs.channel }}" \
             ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"} \
+            ${WEIGHTS_ARGS[@]+"${WEIGHTS_ARGS[@]}"} \
             --ed25519-tool "$TOOL_BIN"
           cp "$TOOL_BIN" dist/ed25519-tool
           ls -la dist

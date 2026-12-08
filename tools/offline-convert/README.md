@@ -12,17 +12,13 @@
    Compiles `action_dfa.bin` (`MLDFA001` binary format) directly from `tokenizer.json`,
    producing byte-for-byte identical output to Swift `CompiledActionDFA.serialize()`.
 
-2. **`convert_awq_mixed_4_6.py`** *(cloud / ≥36 GB Mac)*
-   Converts upstream `LumineResearch/Lumine2` (`64536d01`) or `LumineResearch/Lumine2-EN`
-   (`6bad6ea5`) into `<modelSlug>-<shortRevision8>-mixed_4_6/`, keeping `vision_tower` in BF16,
-   preserving 6-bit precision for `lm_head` and GDN key projections (`in_proj_qkv`, `in_proj_z`,
-   `out_proj`), quantizing remaining language linear projections to 4-bit (with optional AWQ
-   calibration scales from gameplay frames), emitting `action_dfa.bin`, `weights.sha256`, and a
-   ready-to-merge `index-weights-entry.json` snippet for `index.json.weights[]`.
-
-   *For users converting raw HF weights directly on a 24 GB Mac without Python/cloud GPU,
-   `macover-lumine-server --convert-weights --src <hf-dir> --dst <out-dir> --quant mixed_4_6`
-   provides pure-Swift shard-by-shard RTN streaming conversion.*
+2. **`convert_awq_mixed_4_6.py`** *(optional research / parity only)*
+   Optional PyTorch experimental script for evaluating AWQ activation-calibrated `mixed_4_6` vs
+   RTN quantization. **Not required for production distribution:** `MacOver-Lumine` does not
+   host or redistribute derivative quantized weights; signed manifests only pin official upstream
+   HF repositories (`packaging/upstream-weights.json`) and end-user machines convert locally via
+   `macover-lumine-server --convert-weights --quant auto` (selecting `q8` on 48GB+, `q6` on
+   30GB+, and `mixed_4_6` on 24GB Macs with zero Python).
 
 3. **`generate_golden_refs.py`** *(cloud / ≥36 GB Mac, one-time)*
    Generates PyTorch/HuggingFace `AutoProcessor` + BF16 reference outputs (`uint8` resized

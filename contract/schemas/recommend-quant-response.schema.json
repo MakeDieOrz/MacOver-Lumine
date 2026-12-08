@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/recommend-quant-response.schema.json",
+  "title": "MacOver-Lumine Quantization Recommendation Response",
+  "description": "Single-line JSON emitted to stdout by `macover-lumine-server --recommend-quant` so the host app selects the highest-fidelity offline MLX quant profile for local RAM without hosting derivative weights (ML-ADR-0006).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "physicalMemoryGB",
+    "recommendedQuant",
+    "supportedQuants",
+    "zeroDerivativeDistribution"
+  ],
+  "properties": {
+    "physicalMemoryGB": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Detected host physical memory rounded down to GiB."
+    },
+    "recommendedQuant": {
+      "type": "string",
+      "enum": ["bf16", "q8", "q6", "mixed_4_6"],
+      "description": "Recommended MLX quantization profile (`q8` >= 48 GiB, `q6` >= 30 GiB, `mixed_4_6` < 30 GiB)."
+    },
+    "supportedQuants": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": ["bf16", "q8", "q6", "mixed_4_6"]
+      }
+    },
+    "zeroDerivativeDistribution": {
+      "type": "boolean",
+      "const": true,
+      "description": "Confirms derivative weights are converted strictly on-device from official upstream HuggingFace sources."
+    }
+  }
+}

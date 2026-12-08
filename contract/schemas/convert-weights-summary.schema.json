@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://makedieorz.github.io/MacOver-Lumine/contract/v1/schemas/convert-weights-summary.schema.json",
+  "title": "MacOver-Lumine Local Weight Conversion Summary",
+  "description": "Single-line JSON emitted to stdout upon successful completion of `macover-lumine-server --convert-weights`, after compiling `action_dfa.bin` and verifying `weights.sha256` (ML-ADR-0006).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outputDir",
+    "quant",
+    "shardCount",
+    "tensorCount",
+    "quantizedTensorCount",
+    "outputBytes",
+    "actionDfaSha256",
+    "weightsSha256Path",
+    "verifiedFileCount",
+    "deletedSource"
+  ],
+  "properties": {
+    "outputDir": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quant": {
+      "type": "string",
+      "enum": ["bf16", "q8", "q6", "mixed_4_6"]
+    },
+    "shardCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "tensorCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "quantizedTensorCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "outputBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "actionDfaSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "weightsSha256Path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "verifiedFileCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "deletedSource": {
+      "type": "boolean"
+    }
+  }
+}

@@ -24,7 +24,10 @@ public enum ServerRunner {
         public var overrideMetallibSHA256: String?
         public var convertSrc: String?
         public var convertDst: String?
-        public var convertQuant: String = "mixed_4_6"
+        public var convertQuant: String = "auto"
+        public var convertSourceManifest: String?
+        public var convertModelID: String?
+        public var convertDeleteSource: LocalMLXConverter.SourceCleanupMode = .none
         public var generateTinyDir: String?
 
         public enum Mode: Sendable {
@@ -32,6 +35,7 @@ public enum ServerRunner {
             case selfTestMetal
             case generateTinyModel
             case convertWeights
+            case recommendQuant
             case printVersion
         }
     }
@@ -55,6 +59,8 @@ public enum ServerRunner {
             switch arg {
             case "--version":
                 opts.mode = .printVersion
+            case "--recommend-quant":
+                opts.mode = .recommendQuant
             case "--self-test-metal":
                 opts.mode = .selfTestMetal
             case "--generate-tiny-model":
@@ -68,6 +74,14 @@ public enum ServerRunner {
                 opts.convertDst = try nextVal(arg)
             case "--quant":
                 opts.convertQuant = try nextVal(arg)
+            case "--verify-source-manifest":
+                opts.convertSourceManifest = try nextVal(arg)
+            case "--model-id":
+                opts.convertModelID = try nextVal(arg)
+            case "--delete-source":
+                opts.convertDeleteSource = .afterVerify
+            case "--delete-source-shards":
+                opts.convertDeleteSource = .perShard
             case "--model-dir":
                 opts.modelDir = try nextVal(arg)
             case "--port":
@@ -160,6 +174,23 @@ public enum ServerRunner {
             return ServerExitCode.normal.rawValue
         }
 
+        if options.mode == .recommendQuant {
+            let memBytes = ProcessInfo.processInfo.physicalMemory
+            let memGB = Int(memBytes / (1024 * 1024 * 1024))
+            let rec = LocalMLXConverter.QuantProfile.recommended(physicalMemoryBytes: memBytes)
+            let obj: [String: Any] = [
+                "physicalMemoryGB": memGB,
+                "recommendedQuant": rec.rawValue,
+                "supportedQuants": LocalMLXConverter.QuantProfile.allCases.map(\.rawValue),
+                "zeroDerivativeDistribution": true,
+            ]
+            if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
+               let text = String(data: data, encoding: .utf8) {
+                print(text)
+            }
+            return ServerExitCode.normal.rawValue
+        }
+
         // 1. Verify mlx.metallib SHA-256 BEFORE initializing MLX / Metal (exit 4 on mismatch).
         do {
             _ = try HardwareAndSecurityGuards.verifyMetallibBeforeMetalLoad(
@@ -186,7 +217,7 @@ public enum ServerRunner {
         }
 
         switch options.mode {
-        case .printVersion:
+        case .printVersion, .recommendQuant:
             return ServerExitCode.normal.rawValue
 
         case .selfTestMetal:
@@ -228,13 +259,21 @@ public enum ServerRunner {
                 )
                 return ServerExitCode.badArguments.rawValue
             }
+            logger.log(
+                level: .info,
+                event: .starting,
+                detail: "convert_weights quant=\(options.convertQuant) cleanup=\(options.convertDeleteSource.rawValue)"
+            )
             do {
                 let preferredDevice: Device = HardwareAndSecurityGuards.hasMetalGPUDevice() ? .gpu : .cpu
                 let result = try Device.withDefaultDevice(preferredDevice) {
                     try LocalMLXConverter.convert(
                         sourceDir: URL(fileURLWithPath: src),
                         outputDir: URL(fileURLWithPath: dst),
-                        quantProfileRaw: options.convertQuant
+                        quantProfileRaw: options.convertQuant,
+                        sourceManifestURL: options.convertSourceManifest.map { URL(fileURLWithPath: $0) },
+                        modelID: options.convertModelID,
+                        deleteSourceMode: options.convertDeleteSource
                     ) { idx, total, name in
                         logger.log(
                             level: .info,
@@ -244,12 +283,39 @@ public enum ServerRunner {
                         )
                     }
                 }
+                let summary: [String: Any] = [
+                    "outputDir": result.outputDir.path,
+                    "quant": result.quantProfile.rawValue,
+                    "shardCount": result.shardCount,
+                    "tensorCount": result.tensorCount,
+                    "quantizedTensorCount": result.quantizedTensorCount,
+                    "outputBytes": result.outputBytes,
+                    "actionDfaSha256": result.actionDFASHA256,
+                    "weightsSha256Path": result.weightsSHA256URL.path,
+                    "verifiedFileCount": result.verifiedFileCount,
+                    "deletedSource": result.deletedSource,
+                ]
+                if let summaryData = try? JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys]),
+                   let summaryText = String(data: summaryData, encoding: .utf8) {
+                    print(summaryText)
+                }
                 logger.log(
                     level: .info,
                     event: .ready,
-                    detail: "converted_tensors=\(result.tensorCount) quantized=\(result.quantizedTensorCount) profile=\(result.quantProfile.rawValue)"
+                    detail: "converted_tensors=\(result.tensorCount) quantized=\(result.quantizedTensorCount) profile=\(result.quantProfile.rawValue) deletedSource=\(result.deletedSource)",
+                    progress: 1.0
                 )
                 return ServerExitCode.normal.rawValue
+            } catch let convErr as LocalMLXConverter.ConverterError {
+                let exitCode: ServerExitCode
+                switch convErr {
+                case .unsupportedQuantProfile, .unsafeCleanupPath:
+                    exitCode = .badArguments
+                default:
+                    exitCode = .modelVerificationFailed
+                }
+                logger.log(level: .error, event: .error, message: convErr.localizedDescription, exitCode: exitCode.rawValue)
+                return exitCode.rawValue
             } catch {
                 logger.log(level: .error, event: .error, message: String(describing: error), exitCode: ServerExitCode.modelVerificationFailed.rawValue)
                 return ServerExitCode.modelVerificationFailed.rawValue

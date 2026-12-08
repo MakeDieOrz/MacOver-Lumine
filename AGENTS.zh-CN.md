@@ -3,7 +3,7 @@
 > 本文为 [AGENTS.md](AGENTS.md) 的完整中文对照版，适用于 `MakeDieOrz/MacOver-Lumine` 的**每一位人类贡献者与编码 Agent**。在修改任何内容前，请先完整阅读。
 
 > [!IMPORTANT]
-> **规范真源优先级：** 已冻结的 `docs/adr/NNNN-<slug>.md` 文件（`0001–0004`、`0007–0011`）→ 处于 `adr:proposed` 阶段的 ADR Issues（[#5–#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr)）→ `AGENTS.md` / 本对照版。`AGENTS.md` 属于摘要；若其与 ADR 冲突，以 ADR 为准，且必须在同一 PR 中同步修正 `AGENTS.md`（及本中文对照版）。严禁在未修改 ADR 的前提下直接在代码里“修正”某条 ADR 不变量。
+> **规范真源优先级：** 已冻结的 `docs/adr/NNNN-<slug>.md` 文件（`0001–0004`、`0006–0011`）→ 处于 `adr:proposed` 阶段的 ADR Issue（[#5](https://github.com/MakeDieOrz/MacOver-Lumine/issues/5)）→ `AGENTS.md` / 本对照版。`AGENTS.md` 属于摘要；若其与 ADR 冲突，以 ADR 为准，且必须在同一 PR 中同步修正 `AGENTS.md`（及本中文对照版）。严禁在未修改 ADR 的前提下直接在代码里“修正”某条 ADR 不变量。
 
 ---
 
@@ -92,7 +92,7 @@
 - **Ed25519 签名的 `manifest.json` / `index.json`**（`.sig` 为针对原始字节的 JSON 信封 `{algorithm:"ed25519",keyId,signature}` — `ML-ADR-0010`）。全部 Schema 统一位于 `contract/schemas/`。`manifest.json` 包含 `id`、`version`、`protocolVersion`、`minHostVersion`、`arch`、`keyId`、`metallibSha256`、`executables[{path,cdhash}]`、`files[{path,sha256,size,mode}]`。`index.json` 包含 `versions`（`channel` 限定 `["stable","beta","mock"]`）、`revoked`（按 `versions` / `cdhashes` / `keyIds`）、`notAfter`、`publicKeys` 及主真源 `weights[]`（`ML-ADR-0010`）。宿主固定 **`[current, next]`** 双公钥；轮换时先发布由 `current` 签名、宣告 `next` 的索引，过渡期后再切换。
 - 签名私钥**仅存放在**需要人工审批的受保护 GitHub Environment 中。
 - 威胁模型覆盖网络/供应链篡改、沙箱内游戏进程窥探/篡改与文件损坏 — **不包含**同用户本地恶意软件。未经新 ADR 不得为此引入额外复杂度。
-- **权重彻底解耦：** 服务端仅从宿主注入的 `--model-dir <path>` 读取权重，绝不存放在 `versions/<ver>/`。权重清单（`modelId`、固定 HF `revision` commit SHA、`quant`=`mixed_4_6`、`dirName`、最低内存、分片 SHA-256、`ActionDFA` 表哈希）主真源位于已签名的 `index.json.weights[]`（`manifest.json.weights[]` 为可选钉扎字段）。哈希失败 ⇒ 退出码 `3`。规范权重目录结构：`<ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/`（如 `Lumine2-64536d01-mixed_4_6/`），包含 `config.json`、`tokenizer.json`、`preprocessor_config.json`、`*.safetensors`、`action_dfa.bin`、`weights.sha256`（`ML-ADR-0010`）。
+- **零衍生权重托管——彻底解耦与本机转换（`ML-ADR-0006`）：** 严禁在 Git、Releases 或派生 HF 仓库中托管或再分发任何转换/量化权重。已签名的 `index.json.weights[]`（[packaging/upstream-weights.json](packaging/upstream-weights.json)）**仅索引上游官方 Apache-2.0 HuggingFace 仓库**（`LumineResearch/Lumine2` @ `64536d01`、`LumineResearch/Lumine2-EN` @ `6bad6ea5`）的分片 SHA-256 与 `ActionDFA` 表哈希（`manifest.json.weights[]` 为可选钉扎字段）。由宿主机在应用内下载并校验官方原仓分片（`MO-ADR-0009`），再调用 `macover-lumine-server --recommend-quant`（[recommend-quant-response.schema.json](contract/schemas/recommend-quant-response.schema.json)）与 `--convert-weights --quant auto --delete-source-shards`（`>=48 GiB -> q8`、`>=30 GiB -> q6`、`<30 GiB -> mixed_4_6`，汇总遵守 [convert-weights-summary.schema.json](contract/schemas/convert-weights-summary.schema.json)）离线纯 Swift 就地转换，不另行维护独立终端下载脚本。服务端推理仅从宿主注入的 `--model-dir <ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/` 读取（哈希失败 ⇒ 退出码 `3`）。
 
 ### 3.4 Apple Silicon MLX 引擎护栏（ML-ADR-0005，由 ML-ADR-0008 修订）— 适用于 `server-swift/` 与 M3 基准门禁
 
@@ -175,7 +175,6 @@ Issue 打上 `adr` + `adr:proposed`（评审）→ `adr:accepted` → 将最终�
 
 ## 6. 待定项（M3 Proposed ADR）
 
-所有 M1/M2 契约、IPC、打包、工具链与评测口径待定项均已在 `ML-ADR-0008`–`0011` 中解决并冻结。当前仅剩与 M3 云端 Mac 实测强绑定的两条 `adr:proposed` 决策：
+所有 M1/M2/权重转换契约、IPC、打包、工具链与评测口径待定项均已在 `ML-ADR-0006`、`ML-ADR-0008`–`0011` 中解决并冻结。当前仅剩与真实 9.65B 实机（≥32/36/64 GB Mac）测试强绑定的 1 条 `adr:proposed` 决策：
 
-- **#5（`ML-ADR-0005`）**：≥36 GB 云端 Mac 纯 Swift `mlx-swift-lm` Go/No-Go 基准门禁（冻结前按 `ML-ADR-0008` 更新正文）。
-- **#6（`ML-ADR-0006`）**：首版 AWQ `mixed_4_6` 权重转换、HF 固定 Revision 发布与 `action_dfa.bin` SHA-256 校验（目录命名与 `ML-ADR-0010` 对齐）。
+- **#5（`ML-ADR-0005`）**：≥32/36/64 GB Mac 真实 9.65B 纯 Swift `mlx-swift-lm` Go/No-Go 基准门禁、`bf16`/`q8`/`q6`/`mixed_4_6` 200 帧数值对齐评估（`ML-ADR-0007`），以及 `SASHEngine` Reasoning 历史压缩回放 / `force_thinking_steps` 触发完善（冻结前按 `ML-ADR-0008` 与 `ML-ADR-0006` 更新正文）。

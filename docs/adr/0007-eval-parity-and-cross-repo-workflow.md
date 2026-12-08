@@ -42,6 +42,5 @@
 - 跨仓 CC0 Vendoring：[contract/VENDORING.md](../../contract/VENDORING.md)、[contract/export_fixtures.sh](../../contract/export_fixtures.sh)。
 
 ## 验收标准（Acceptance Criteria）
-- [ ] （框架已就绪，真实录制延后至 M1 末期）`eval/dataset.schema.json` 与纯 Swift `LumineEvalMetrics` / `lumine-eval` 已完成并通过全部红线单测（7/7）；真实 200 帧（100 PC + 100 MacOver iOS）外部安全存储录制集采集与 SHA-256 索引生成待 M1 末期实机闭环跑通后完成。
-- [ ] （M1/M2 CI 已落地，微型模型 SASH 单测延后至 M3）已搭建纯 Swift GitHub Actions 流水线（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)），覆盖清洁室检查、Schema/Fixture 校验、Mock 构建与单测、`codesign -s - --options runtime` 冒烟、实时 conformance、打包防篡改测试、CC0 导出与 `eval/` 单测；同架构微型随机权重 SASH 压缩/驱逐单测待 M3 `server-swift/`（`LumineSASHCore`）建立后合入。
-- [ ] （M3 延后）M3 发布前在 ≥36GB 云 Mac 上完整跑通 200 帧全部硬门槛与 15 分钟热稳态压测。
+- [x] 已搭建纯 Swift GitHub Actions 流水线（[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)），且 M3 `server-swift/` 同架构微型模型 SASH 滑动驱逐、Mamba 快照及多档量化单测（14/14）已合入验证。
+- [ ] （等待 32G/64G 实机闭环）采集符合 [eval/dataset.schema.json](../../eval/dataset.schema.json) 的 200 帧（100 PC + 100 MacOver iOS）外部安全存储数据集与 SHA-256 索引，并在 ≥36GB Apple Silicon Mac 上跑通真实 9.65B 全部对齐红线与 15 分钟热稳态压测（同步更新 `tools/offline-convert/` 黄金参考）。

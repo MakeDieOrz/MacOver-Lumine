@@ -34,9 +34,8 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[1/11] Building ed25519-tool (release)..."
-SCRATCH_DIR="${ED25519_PKG_DIR}/.build/release-scratch"
-swift build --package-path "$ED25519_PKG_DIR" --scratch-path "$SCRATCH_DIR" -c release
-ED25519_BIN_DIR="$(swift build --package-path "$ED25519_PKG_DIR" --scratch-path "$SCRATCH_DIR" -c release --show-bin-path)"
+swift build --package-path "$ED25519_PKG_DIR" -c release
+ED25519_BIN_DIR="$(swift build --package-path "$ED25519_PKG_DIR" -c release --show-bin-path)"
 ED25519_BIN="${ED25519_BIN_DIR}/ed25519-tool"
 [[ -x "$ED25519_BIN" ]] || { echo "error: ed25519-tool binary missing at $ED25519_BIN" >&2; exit 1; }
 
@@ -258,6 +257,32 @@ if [[ -n "$METALLIB" ]]; then
         --index "$INDEX" --index-sig "$INDEX_SIG" \
         --manifest "$MANIFEST" --manifest-sig "$MANIFEST_SIG" \
         --public-keys "$DUAL_PUBKEYS" --bundle-dir "$TAMPER_MTL_DIR"
+fi
+
+UPSTREAM_WEIGHTS="${SCRIPT_DIR}/upstream-weights.json"
+if [[ -f "$UPSTREAM_WEIGHTS" ]]; then
+    echo "[11c] Testing --weights-json packaging and Ed25519 bundle verification..."
+    WEIGHTS_OUT_DIR="${WORK_DIR}/release-with-weights"
+    bash "$PACKAGE_SCRIPT" \
+        --binary "$BINARY" \
+        --version "$VERSION" \
+        --out-dir "$WEIGHTS_OUT_DIR" \
+        --private-key "${KEYS_DIR}/key-current-2026.private.json" \
+        --key-id "key-current-2026" \
+        --public-keys "$DUAL_PUBKEYS" \
+        --weights-json "$UPSTREAM_WEIGHTS" \
+        ${METALLIB_ARGS[@]+"${METALLIB_ARGS[@]}"} \
+        --ed25519-tool "$ED25519_BIN" >/dev/null
+    jq -e '.weights | length == 2' "${WEIGHTS_OUT_DIR}/index.json" >/dev/null
+    jq -e '.weights[0].sourceRepo == "https://huggingface.co/LumineResearch/Lumine2"' "${WEIGHTS_OUT_DIR}/index.json" >/dev/null
+    "$ED25519_BIN" verify-bundle \
+        --index "${WEIGHTS_OUT_DIR}/index.json" \
+        --index-sig "${WEIGHTS_OUT_DIR}/index.json.sig" \
+        --manifest "${WEIGHTS_OUT_DIR}/manifest.json" \
+        --manifest-sig "${WEIGHTS_OUT_DIR}/manifest.json.sig" \
+        --public-keys "$DUAL_PUBKEYS" \
+        --bundle-dir "${WEIGHTS_OUT_DIR}/versions/${VERSION}" >/dev/null
+    echo "  PASS embedded upstream weights verified under Ed25519 trust chain."
 fi
 
 echo "ALL PACKAGING AND TRUST-CHAIN TESTS PASSED."

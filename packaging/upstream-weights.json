@@ -1,0 +1,124 @@
+[
+  {
+    "modelId": "LumineResearch/Lumine2",
+    "sourceRepo": "https://huggingface.co/LumineResearch/Lumine2",
+    "revision": "64536d015fde3c5b519b05b314ada4c64beb646f",
+    "quant": "bf16",
+    "dirName": "Lumine2-64536d01-bf16",
+    "minMemoryGB": 24,
+    "actionDfaSha256": "ce6ba3f6b9f8d36eeaa7d8fb1a1f1cb790b9bdc00ea3393236677782a3c73d89",
+    "shards": [
+      {
+        "path": "config.json",
+        "sha256": "da9de13c95ae0801622c5770360de5f1bd2c0f8f2bc26520b387929383b67297",
+        "size": 2855
+      },
+      {
+        "path": "model.safetensors.index.json",
+        "sha256": "d5c7fee99574e9a05f901282aee04fc4fc3dccf094a659df48c6b8e9f39109c3",
+        "size": 70357
+      },
+      {
+        "path": "model-00001-of-00004.safetensors",
+        "sha256": "b31664ea80b74bef833009a542d0a29508d7126d60023ed552eb2edb4c568432",
+        "size": 4911674496
+      },
+      {
+        "path": "model-00002-of-00004.safetensors",
+        "sha256": "4ee9f9620faca49f55dca2c1d8ddba381564a1551e3cecebfa9136aa1777f7f9",
+        "size": 4954211152
+      },
+      {
+        "path": "model-00003-of-00004.safetensors",
+        "sha256": "f4d09e8feb6b9f48ea31aeb772d75243fba04efea0806b6e2b3b42b676ee2a84",
+        "size": 4988356912
+      },
+      {
+        "path": "model-00004-of-00004.safetensors",
+        "sha256": "96aade7bae4b664e662381a864336acf11cac2d7af452966e51ffdde3ff4c328",
+        "size": 4452061304
+      },
+      {
+        "path": "preprocessor_config.json",
+        "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+        "size": 390
+      },
+      {
+        "path": "processor_config.json",
+        "sha256": "d89ef49ce9cd37fbf510158e13c1ef063d9286411c1ec9049932dbe0487143b1",
+        "size": 1191
+      },
+      {
+        "path": "tokenizer.json",
+        "sha256": "bd6aa6dce11e0844755bdf84cc448b2e8eeb54c605e6b22eaceb565aacf96524",
+        "size": 19990286
+      },
+      {
+        "path": "tokenizer_config.json",
+        "sha256": "df0d1e26054a02449c6d340836f1893e9f4a06ae192d9afc722ec67e8fc77876",
+        "size": 1313
+      }
+    ]
+  },
+  {
+    "modelId": "LumineResearch/Lumine2-EN",
+    "sourceRepo": "https://huggingface.co/LumineResearch/Lumine2-EN",
+    "revision": "6bad6ea536dd9464fdc27b0953f494fe3b519bbb",
+    "quant": "bf16",
+    "dirName": "Lumine2-EN-6bad6ea5-bf16",
+    "minMemoryGB": 24,
+    "actionDfaSha256": "ce6ba3f6b9f8d36eeaa7d8fb1a1f1cb790b9bdc00ea3393236677782a3c73d89",
+    "shards": [
+      {
+        "path": "config.json",
+        "sha256": "da9de13c95ae0801622c5770360de5f1bd2c0f8f2bc26520b387929383b67297",
+        "size": 2855
+      },
+      {
+        "path": "model.safetensors.index.json",
+        "sha256": "d5c7fee99574e9a05f901282aee04fc4fc3dccf094a659df48c6b8e9f39109c3",
+        "size": 70357
+      },
+      {
+        "path": "model-00001-of-00004.safetensors",
+        "sha256": "5c72afcd27ef84de52596957dd33e24784a343d73e89608b485e69f84a0dd788",
+        "size": 4911674496
+      },
+      {
+        "path": "model-00002-of-00004.safetensors",
+        "sha256": "f6352cf90f5b0c13431f90b6000fed25b4b148836cdf6cc6c34b9688bf6d5087",
+        "size": 4954211152
+      },
+      {
+        "path": "model-00003-of-00004.safetensors",
+        "sha256": "27be65bf82537f21b2d19d0afc5b5019d54739c43bd4ccbe49c7c38d8634d55f",
+        "size": 4988356912
+      },
+      {
+        "path": "model-00004-of-00004.safetensors",
+        "sha256": "6ce3eb4ae6640c6f6bf4768b029117c2e93d2f247753acb29adf9fec2cdc00d7",
+        "size": 4452061304
+      },
+      {
+        "path": "preprocessor_config.json",
+        "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+        "size": 390
+      },
+      {
+        "path": "processor_config.json",
+        "sha256": "d89ef49ce9cd37fbf510158e13c1ef063d9286411c1ec9049932dbe0487143b1",
+        "size": 1191
+      },
+      {
+        "path": "tokenizer.json",
+        "sha256": "bd6aa6dce11e0844755bdf84cc448b2e8eeb54c605e6b22eaceb565aacf96524",
+        "size": 19990286
+      },
+      {
+        "path": "tokenizer_config.json",
+        "sha256": "df0d1e26054a02449c6d340836f1893e9f4a06ae192d9afc722ec67e8fc77876",
+        "size": 1313
+      }
+    ]
+  }
+]

@@ -83,5 +83,21 @@ struct SecurityAndLifecycleTests {
         }
         #expect(ServerRunner.run(arguments: ["--unknown-flag"]) == 2)
         #expect(ServerRunner.run(arguments: ["--self-test-metal"]) == 0)
+        #expect(ServerRunner.run(arguments: ["--recommend-quant"]) == 0)
+        #expect(ServerRunner.run(arguments: ["--convert-weights", "--src", "/tmp/a", "--dst", "/tmp/b", "--quant", "invalid_prof"]) == 2)
+
+        let parsed = try? ServerRunner.parseOptions([
+            "--convert-weights",
+            "--src", "/tmp/in",
+            "--dst", "/tmp/out",
+            "--quant", "auto",
+            "--verify-source-manifest", "/tmp/upstream.json",
+            "--model-id", "LumineResearch/Lumine2",
+            "--delete-source-shards",
+        ])
+        #expect(parsed?.convertQuant == "auto")
+        #expect(parsed?.convertSourceManifest == "/tmp/upstream.json")
+        #expect(parsed?.convertModelID == "LumineResearch/Lumine2")
+        #expect(parsed?.convertDeleteSource == .perShard)
     }
 }

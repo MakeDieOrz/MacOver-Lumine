@@ -66,7 +66,7 @@ final class ConformanceTests: XCTestCase {
         let suite = ConformanceSuite(contractDir: repoContractDir(), quiet: true)
         suite.runOfflineValidation()
         XCTAssertEqual(suite.failed, 0, "Offline validation failures: \(suite.failures)")
-        XCTAssertEqual(suite.passed, 10)
+        XCTAssertEqual(suite.passed, 11)
     }
 
     func testHTTPWireClientOverTCPAndChunkedResponse() throws {
@@ -176,5 +176,50 @@ final class ConformanceTests: XCTestCase {
         XCTAssertEqual(resp.statusCode, 200)
         XCTAssertEqual(resp.json?["status"]?.stringValue, "ok")
         XCTAssertEqual(resp.json?["cached_turns"]?.intValue, 0)
+    }
+
+    func testUpstreamWeightsManifestValidatesAgainstIndexSchema() throws {
+        let repoRoot = repoContractDir().deletingLastPathComponent()
+        let upstreamURL = repoRoot.appendingPathComponent("packaging/upstream-weights.json")
+        let indexSchemaURL = repoContractDir().appendingPathComponent("schemas/index.schema.json")
+
+        let weightsData = try Data(contentsOf: upstreamURL)
+        let weightsValue = try JSONValue.parse(data: weightsData)
+        let schema = try JSONValue.parse(data: Data(contentsOf: indexSchemaURL))
+
+        let sampleIndex: JSONValue = .object([
+            "schemaVersion": .string("1.0"),
+            "id": .string("lumine"),
+            "keyId": .string("key-2026-01"),
+            "generatedAt": .string("2026-12-08T00:00:00Z"),
+            "notAfter": .string("2027-03-08T00:00:00Z"),
+            "latest": .string("0.3.0-beta.1"),
+            "versions": .array([
+                .object([
+                    "version": .string("0.3.0-beta.1"),
+                    "protocolVersion": .string("1.0"),
+                    "minHostVersion": .string("1.2.2"),
+                    "arch": .string("arm64"),
+                    "archiveUrl": .string("https://github.com/MakeDieOrz/MacOver-Lumine/releases/download/v0.3.0-beta.1/macover-lumine-0.3.0-beta.1-arm64.tar.gz"),
+                    "archiveSha256": .string(String(repeating: "a", count: 64)),
+                    "archiveSize": .integer(12345),
+                    "manifestUrl": .string("https://github.com/MakeDieOrz/MacOver-Lumine/releases/download/v0.3.0-beta.1/manifest.json"),
+                    "manifestSigUrl": .string("https://github.com/MakeDieOrz/MacOver-Lumine/releases/download/v0.3.0-beta.1/manifest.json.sig"),
+                    "manifestSha256": .string(String(repeating: "b", count: 64)),
+                    "cdhashes": .array([.string(String(repeating: "c", count: 40))]),
+                    "publishedAt": .string("2026-12-08T00:00:00Z"),
+                    "channel": .string("beta")
+                ])
+            ]),
+            "revoked": .object([
+                "versions": .array([]),
+                "cdhashes": .array([]),
+                "keyIds": .array([])
+            ]),
+            "weights": weightsValue
+        ])
+
+        let errors = JSONSchemaValidator.validate(sampleIndex, against: schema)
+        XCTAssertTrue(errors.isEmpty, "Schema errors on packaging/upstream-weights.json: \(errors)")
     }
 }

@@ -135,4 +135,148 @@ struct SASHEngineIntegrationTests {
         #expect(qTurn.replyText.hasPrefix(SpecialTokens.actionStart))
         #expect(qTurn.reasoningContext != nil)
     }
+
+    @Test("RAM-tier auto resolution and q6 / q8 / bf16 local conversions")
+    func ramTierAutoResolutionAndQuantProfiles() throws {
+        let gib = UInt64(1024 * 1024 * 1024)
+        #expect(try LocalMLXConverter.QuantProfile.resolve("auto", physicalMemoryBytes: 64 * gib) == .q8)
+        #expect(try LocalMLXConverter.QuantProfile.resolve("auto", physicalMemoryBytes: 32 * gib) == .q6)
+        #expect(try LocalMLXConverter.QuantProfile.resolve("auto", physicalMemoryBytes: 24 * gib) == .mixed46)
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ml-quant-tiers-\(UUID().uuidString)")
+        let srcDir = root.appendingPathComponent("tiny-src")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        _ = try TinyTestModelBuilder.generate(at: srcDir)
+        let img = try makeTestPNGDataURL(seedByte: 77)
+        let sysPrompt = "RAM tier check.<instruction>Move</instruction>"
+
+        for (rawProfile, expectedLabel, simRAM) in [
+            ("auto", "q6", 32 * gib),
+            ("q8", "q8", 64 * gib),
+            ("bf16", "bf16", 64 * gib),
+        ] {
+            let dstDir = root.appendingPathComponent("out-\(expectedLabel)")
+            let res = try LocalMLXConverter.convert(
+                sourceDir: srcDir,
+                outputDir: dstDir,
+                quantProfileRaw: rawProfile,
+                physicalMemoryBytes: simRAM
+            )
+            #expect(res.quantProfile.rawValue == expectedLabel)
+            #expect(res.verifiedFileCount >= 5)
+
+            let verified = try WeightDirectoryVerifier.verify(modelDirPath: dstDir.path)
+            #expect(verified.quantLabel == expectedLabel)
+
+            let engine = try SASHEngine(
+                verifiedDir: verified,
+                config: SASHEngine.Configuration(reasoning: false, actionWindowFrames: 2, prefillChunkSize: 64)
+            )
+            let turn = try engine.runChatCompletion(
+                systemPrompt: sysPrompt,
+                imageDataURL: img,
+                maxTokens: 8,
+                temperature: 0.0,
+                actionOnly: true
+            )
+            #expect(turn.replyText.hasPrefix(SpecialTokens.actionStart))
+        }
+    }
+
+    @Test("Source manifest verification, tamper rejection, and safe source cleanup")
+    func sourceManifestVerificationAndSafeCleanup() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ml-src-cleanup-\(UUID().uuidString)")
+        let srcAfter = root.appendingPathComponent("src-after")
+        let dstAfter = root.appendingPathComponent("dst-after")
+        let srcPerShard = root.appendingPathComponent("src-pershard")
+        let dstPerShard = root.appendingPathComponent("dst-pershard")
+        let srcTampered = root.appendingPathComponent("src-tampered")
+        let dstTampered = root.appendingPathComponent("dst-tampered")
+        let manifestURL = root.appendingPathComponent("source-manifest.json")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        _ = try TinyTestModelBuilder.generate(at: srcAfter)
+        try FileManager.default.copyItem(at: srcAfter, to: srcPerShard)
+        try FileManager.default.copyItem(at: srcAfter, to: srcTampered)
+        let shardURL = srcAfter.appendingPathComponent("model.safetensors")
+        let shardHash = try WeightDirectoryVerifier.computeSHA256NoFollow(fileURL: shardURL)
+        let shardSize = (try FileManager.default.attributesOfItem(atPath: shardURL.path)[.size] as? NSNumber)?.uint64Value ?? 0
+        let dfaHash = try WeightDirectoryVerifier.computeSHA256NoFollow(fileURL: srcAfter.appendingPathComponent("action_dfa.bin"))
+
+        let manifestEntry = [
+            LocalMLXConverter.SourceManifestEntry(
+                modelId: "LumineResearch/TinyTest",
+                revision: String(repeating: "a", count: 40),
+                quant: "bf16",
+                actionDfaSha256: dfaHash,
+                shards: [
+                    LocalMLXConverter.SourceShardSpec(path: "model.safetensors", sha256: shardHash, size: shardSize)
+                ]
+            )
+        ]
+        try JSONEncoder().encode(manifestEntry).write(to: manifestURL)
+
+        // Unsafe same-directory cleanup must fail fast before mutating files.
+        #expect(throws: LocalMLXConverter.ConverterError.self) {
+            _ = try LocalMLXConverter.convert(
+                sourceDir: srcAfter,
+                outputDir: srcAfter,
+                quantProfileRaw: "q6",
+                deleteSourceMode: .afterVerify
+            )
+        }
+        #expect(throws: LocalMLXConverter.ConverterError.self) {
+            _ = try LocalMLXConverter.convert(
+                sourceDir: srcAfter,
+                outputDir: srcAfter.appendingPathComponent("nested-dst"),
+                quantProfileRaw: "q6",
+                deleteSourceMode: .perShard
+            )
+        }
+
+        // Valid verified conversion + afterVerify deletes source cleanly.
+        let afterRes = try LocalMLXConverter.convert(
+            sourceDir: srcAfter,
+            outputDir: dstAfter,
+            quantProfileRaw: "q6",
+            sourceManifestURL: manifestURL,
+            modelID: "LumineResearch/TinyTest",
+            deleteSourceMode: .afterVerify
+        )
+        #expect(afterRes.deletedSource)
+        #expect(!FileManager.default.fileExists(atPath: srcAfter.path))
+        let verifiedOut = try WeightDirectoryVerifier.verify(modelDirPath: dstAfter.path)
+        #expect(verifiedOut.quantLabel == "q6")
+
+        // Verify perShard cleanup on identical validated copy.
+        let perShardRes = try LocalMLXConverter.convert(
+            sourceDir: srcPerShard,
+            outputDir: dstPerShard,
+            quantProfileRaw: "q8",
+            sourceManifestURL: manifestURL,
+            modelID: "LumineResearch/TinyTest",
+            deleteSourceMode: .perShard
+        )
+        #expect(perShardRes.deletedSource)
+        #expect(!FileManager.default.fileExists(atPath: srcPerShard.path))
+        #expect(try WeightDirectoryVerifier.verify(modelDirPath: dstPerShard.path).quantLabel == "q8")
+
+        // Tamper 1 byte in source shard -> sourceVerificationFailed before conversion.
+        let tamperedShard = srcTampered.appendingPathComponent("model.safetensors")
+        var data = try Data(contentsOf: tamperedShard)
+        data[data.count - 1] ^= 0xff
+        try data.write(to: tamperedShard)
+
+        #expect(throws: LocalMLXConverter.ConverterError.self) {
+            _ = try LocalMLXConverter.convert(
+                sourceDir: srcTampered,
+                outputDir: dstTampered,
+                quantProfileRaw: "q6",
+                sourceManifestURL: manifestURL,
+                modelID: "LumineResearch/TinyTest"
+            )
+        }
+        #expect(!FileManager.default.fileExists(atPath: dstTampered.path))
+    }
 }

@@ -79,6 +79,8 @@ public final class ConformanceSuite {
             "index.schema.json",
             "signature-envelope.schema.json",
             "public-keys.schema.json",
+            "recommend-quant-response.schema.json",
+            "convert-weights-summary.schema.json",
         ]
         for fname in expected {
             let url = schemasDir.appendingPathComponent(fname)
@@ -511,6 +513,58 @@ public final class ConformanceSuite {
             try self.require(
                 !JSONSchemaValidator.validate(.array([]), against: self.schemas["public-keys.schema.json"]!).isEmpty,
                 "public-keys.schema.json must reject empty array"
+            )
+        }
+
+        check("Validate recommend-quant-response.schema.json & convert-weights-summary.schema.json (positive + negative)") {
+            let validRec: JSONValue = .object([
+                "physicalMemoryGB": .integer(32),
+                "recommendedQuant": .string("q6"),
+                "supportedQuants": .array([.string("mixed_4_6"), .string("q6"), .string("q8"), .string("bf16")]),
+                "zeroDerivativeDistribution": .bool(true),
+            ])
+            try self.requireSchema(validRec, schemaName: "recommend-quant-response.schema.json", label: "valid recommend-quant")
+
+            let badRec: JSONValue = .object([
+                "physicalMemoryGB": .integer(32),
+                "recommendedQuant": .string("q6"),
+                "supportedQuants": .array([.string("q6")]),
+                "zeroDerivativeDistribution": .bool(false),
+            ])
+            try self.require(
+                !JSONSchemaValidator.validate(badRec, against: self.schemas["recommend-quant-response.schema.json"]!).isEmpty,
+                "recommend-quant-response.schema.json must require zeroDerivativeDistribution=true"
+            )
+
+            let validConv: JSONValue = .object([
+                "outputDir": .string("/Users/test/ModelRoot/Lumine2-64536d01-q6"),
+                "quant": .string("q6"),
+                "shardCount": .integer(4),
+                "tensorCount": .integer(512),
+                "quantizedTensorCount": .integer(240),
+                "outputBytes": .integer(8_500_000_000),
+                "actionDfaSha256": .string(String(repeating: "a", count: 64)),
+                "weightsSha256Path": .string("/Users/test/ModelRoot/Lumine2-64536d01-q6/weights.sha256"),
+                "verifiedFileCount": .integer(11),
+                "deletedSource": .bool(true),
+            ])
+            try self.requireSchema(validConv, schemaName: "convert-weights-summary.schema.json", label: "valid convert-weights summary")
+
+            let badConv: JSONValue = .object([
+                "outputDir": .string("/tmp/out"),
+                "quant": .string("int2"),
+                "shardCount": .integer(0),
+                "tensorCount": .integer(1),
+                "quantizedTensorCount": .integer(0),
+                "outputBytes": .integer(10),
+                "actionDfaSha256": .string("short"),
+                "weightsSha256Path": .string("/tmp/out/weights.sha256"),
+                "verifiedFileCount": .integer(1),
+                "deletedSource": .bool(false),
+            ])
+            try self.require(
+                !JSONSchemaValidator.validate(badConv, against: self.schemas["convert-weights-summary.schema.json"]!).isEmpty,
+                "convert-weights-summary.schema.json must reject invalid quant/sha256/shardCount"
             )
         }
     }

@@ -4,10 +4,10 @@ This file is the working constitution for **every contributor, human or coding a
 `MakeDieOrz/MacOver-Lumine`. Read it fully before changing anything.
 
 > [!IMPORTANT]
-> **Normative source order:** frozen `docs/adr/NNNN-<slug>.md` files (`0001–0004`, `0007–0011`) → ADR Issues
-> [#5–#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues?q=label%3Aadr) (while
-> `adr:proposed`) → this file. AGENTS.md is a digest. If it disagrees with an ADR, the ADR wins
-> and this file must be fixed in the same PR. Never "fix" an ADR invariant in code without an ADR change.
+> **Normative source order:** frozen `docs/adr/NNNN-<slug>.md` files (`0001–0004`, `0006–0011`) → ADR Issue
+> [#5](https://github.com/MakeDieOrz/MacOver-Lumine/issues/5) (while `adr:proposed`) → this file. AGENTS.md is a
+> digest. If it disagrees with an ADR, the ADR wins and this file must be fixed in the same PR. Never
+> "fix" an ADR invariant in code without an ADR change.
 
 ---
 
@@ -141,13 +141,17 @@ Most directories are **planned**; create them only when the owning ADR work star
 - Private signing keys live **only** in a protected GitHub Environment with manual approval.
 - Threat model covers network/supply-chain tampering, the sandboxed game process, and corruption — **not**
   same-user local malware. Don't add complexity aimed at the latter without an ADR.
-- **Weights are decoupled:** the server reads weights only from host-injected `--model-dir <path>`, never
-  from `versions/<ver>/`. The weight list (`modelId`, pinned HF `revision` commit SHA, `quant` = `mixed_4_6`,
-  `dirName`, min memory, per-shard SHA-256, `ActionDFA` table hash) ships primarily in signed `index.json`
-  (`manifest.json.weights[]` optional pinning). Hash failure ⇒ exit `3`. Canonical weight dir layout:
-  `<ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/` (e.g. `Lumine2-64536d01-mixed_4_6/`) with
-  `config.json`, `tokenizer.json`, `preprocessor_config.json`, `*.safetensors`, `action_dfa.bin`,
-  `weights.sha256` (`ML-ADR-0010`).
+- **Zero derivative weights — decoupled & locally converted (`ML-ADR-0006`):** never host or redistribute
+  converted/quantized weights in Git, Releases, or derivative HF repos. Signed `index.json.weights[]`
+  (`packaging/upstream-weights.json`) pins ONLY official Apache-2.0 upstream HF repos
+  (`LumineResearch/Lumine2` @ `64536d01`, `LumineResearch/Lumine2-EN` @ `6bad6ea5`) with per-shard
+  SHA-256 + `ActionDFA` hash (`manifest.json.weights[]` optional pinning). The host app downloads and
+  verifies upstream shards in-app (`MO-ADR-0009`), queries `macover-lumine-server --recommend-quant`
+  (`contract/schemas/recommend-quant-response.schema.json`), and converts offline via
+  `macover-lumine-server --convert-weights --quant auto --delete-source-shards` (`>=48 GiB -> q8`,
+  `>=30 GiB -> q6`, `<30 GiB -> mixed_4_6`; `contract/schemas/convert-weights-summary.schema.json`),
+  never maintaining standalone shell download scripts. The inference server reads only from host-injected
+  `--model-dir <ModelRoot>/<modelSlug>-<shortRevision8>-<quant>/` (hash failure ⇒ exit `3`).
 
 ### 3.4 Apple Silicon MLX Engine Guardrails (ML-ADR-0005, amended by ML-ADR-0008) — applies to `server-swift/` and the M3 benchmark gate
 
@@ -274,10 +278,10 @@ Before declaring any task done, confirm each item and report what you ran:
 
 ## 6. Known Open Points (M3 Proposed ADRs)
 
-All M1/M2 contract, IPC, packaging, toolchain, and eval metric ambiguities have been resolved and frozen in
-`ML-ADR-0008`–`0011`. The remaining `adr:proposed` decisions wait on M3 cloud-Mac execution:
+All M1/M2/weight-conversion contract, IPC, packaging, toolchain, and eval metric ambiguities have been
+resolved and frozen in `ML-ADR-0006`, `ML-ADR-0008`–`0011`. The sole remaining `adr:proposed` decision
+waits on real 9.65B ≥32/36/64 GB Mac execution:
 
-- **#5 (`ML-ADR-0005`)**: Pure-Swift `mlx-swift-lm` ≥36 GB cloud-Mac Go/No-Go benchmark gate (updated per
-  `ML-ADR-0008` before freezing).
-- **#6 (`ML-ADR-0006`)**: First AWQ `mixed_4_6` weight conversion, HuggingFace pinned revision publication,
-  and `action_dfa.bin` SHA-256 verification (aligned with `ML-ADR-0010` directory naming).
+- **#5 (`ML-ADR-0005`)**: Pure-Swift `mlx-swift-lm` ≥32/36/64 GB real-9.65B Go/No-Go benchmark gate,
+  `bf16`/`q8`/`q6`/`mixed_4_6` 200-frame parity check (`ML-ADR-0007`), and `SASHEngine` reasoning-history
+  compression / `force_thinking_steps` completion (updated per `ML-ADR-0008` & `ML-ADR-0006` before freezing).

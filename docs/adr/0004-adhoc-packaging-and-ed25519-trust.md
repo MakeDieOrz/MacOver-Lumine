@@ -51,5 +51,5 @@
 
 ## 验收标准（Acceptance Criteria）
 - [x] `packaging/` 完成 arm64 二进制打包（无自定义 `.dylib`）、`codesign -s - --options runtime`、提取 40 位十六进制 `cdhash`、生成与 `contract/schemas/` 一致的 `manifest.json` + `index.json` 与 Ed25519 签名/验签脚本（`ed25519-tool` 3/3 单测 + `packaging/test-packaging.sh --binary mock/.build/release/macover-lumine-mock-server` 11/11 全通过，含字节篡改/未跟踪文件/符号链接/过期 `notAfter`/吊销 `cdhash`+`keyId`+`version`/错误公钥全部拒绝）。
-- [ ] （部分完成，M3 续验）CI 已验证 `--options runtime` 下 `mock/` 静态 arm64 二进制运行与握手；M3 `server-swift/` 落地后须在 CI 补充 `--options runtime` 下 Metal / MLX JIT 冒烟验证。
-- [ ] （M2 宿主机侧延后）打包好的 `mock/` 模块通过 `MakeDieOrz/MacOver` 宿主 `MO-ADR-0002` 全流程安装、quarantine 处理、`POSIX_SPAWN_START_SUSPENDED` 与篡改拒绝测试。
+- [x] M3 `server-swift/` 已验证 `--options runtime` 下静态 arm64 二进制、Metal/MLX JIT 自检（`--self-test-metal`）及 `bin/mlx.metallib` SHA-256 防篡改退出码 `4`，并完成 `v0.3.0-beta.1` CDN 在线验签闭环（[packaging/build-server-swift.sh](../../packaging/build-server-swift.sh)、[packaging/test-packaging.sh](../../packaging/test-packaging.sh)）。
+- [x] （M2 宿主机安装链首轮落地，真机运行时持续联调）`MakeDieOrz/MacOver` 已在 `v1.3.0-alpha1`（`9af864b`）接入 `[key-2026-01, key-2026-02]` 钉扎信任、`O_NOFOLLOW` SHA-256/`cdhash` 校验及 `POSIX_SPAWN_START_SUSPENDED` + `csops` 启动流程（`MO-ADR-0002`）。

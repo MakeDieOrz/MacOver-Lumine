@@ -57,4 +57,4 @@
 - [x] `contract/schemas/manifest.schema.json` 与 `index.schema.json` 已落地统一字段，且 `packaging/package-runtime.sh` 实际产出的 `manifest.json` / `index.json` 已通过 Draft 2020-12 交叉校验。
 - [x] 已在 `contract/schemas/` 新增 [signature-envelope.schema.json](../../contract/schemas/signature-envelope.schema.json) 与 [public-keys.schema.json](../../contract/schemas/public-keys.schema.json)，并纳入 `lumine-conformance --validate-schemas-only` 校验（10/10 通过）。
 - [x] 已修正 `packaging/package-runtime.sh` 的 `--channel` 帮助说明与参数白名单校验（严格匹配 `stable|beta|mock`，`test-packaging.sh` 11/11 通过），并建立受保护 `release-signing` 发布工作流 [`.github/workflows/release.yml`](../../.github/workflows/release.yml)。
-- [ ] （M3 延后）M3 权重转换产物与 `ML-ADR-0006`（[#6](https://github.com/MakeDieOrz/MacOver-Lumine/issues/6)）定稿正文严格采用 `mixed_4_6` 与 `<modelSlug>-<shortRevision8>-<quant>` 命名。
+- [x] `ML-ADR-0006` 已冻结至 [docs/adr/0006-model-weights-and-local-conversion.md](0006-model-weights-and-local-conversion.md)，并完成 `packaging/upstream-weights.json` 与 `package-runtime.sh --weights-json` 集成验证，严格采用 `mixed_4_6` / `q6` / `q8` / `bf16` 与 `<modelSlug>-<shortRevision8>-<quant>` 命名（零衍生权重托管）。

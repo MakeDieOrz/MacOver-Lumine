@@ -49,6 +49,38 @@ fi
 
 DERIVED_DIR="${SERVER_PKG_DIR}/DerivedData"
 
+# Share module/SDK-stat/CAS caches across builds (and cap CAS at 4G) to avoid multi-GB duplication.
+SHARED_DD_ROOT="${MACOVER_SHARED_XCODE_DD:-${HOME}/Library/Developer/Xcode/DerivedData}"
+MODULE_CACHE_DIR="${MACOVER_MODULE_CACHE_DIR:-${SHARED_DD_ROOT}/ModuleCache.noindex}"
+SDK_STAT_CACHE_DIR="${MACOVER_SDK_STAT_CACHE_DIR:-${SHARED_DD_ROOT}/SDKStatCaches.noindex}"
+CAS_PATH="${MACOVER_CAS_PATH:-${HOME}/.cache/macover-xcode-cas}"
+CAS_LIMIT_SIZE="${MACOVER_CAS_LIMIT_SIZE:-4G}"
+CAS_MAX_MB="${MACOVER_CAS_MAX_MB:-4096}"
+mkdir -p "$MODULE_CACHE_DIR" "$SDK_STAT_CACHE_DIR" "$CAS_PATH"
+
+XCODEBUILD_CACHE_ARGS=(
+    "MODULE_CACHE_DIR=${MODULE_CACHE_DIR}"
+    "SDK_STAT_CACHE_DIR=${SDK_STAT_CACHE_DIR}"
+    "COMPILATION_CACHE_CAS_PATH=${CAS_PATH}"
+    "COMPILATION_CACHE_LIMIT_SIZE=${CAS_LIMIT_SIZE}"
+    "ENABLE_CODE_COVERAGE=NO"
+)
+
+prune_cas_if_needed() {
+    [[ -d "$CAS_PATH" ]] || return 0
+    local cas_mb
+    cas_mb="$(du -sm "$CAS_PATH" 2>/dev/null | awk '{print $1}' || echo 0)"
+    if [[ "${cas_mb:-0}" -gt "$CAS_MAX_MB" ]]; then
+        if xcrun llvm-cas --cas "$CAS_PATH" --prune >/dev/null 2>&1; then
+            cas_mb="$(du -sm "$CAS_PATH" 2>/dev/null | awk '{print $1}' || echo 0)"
+        fi
+        if [[ "${cas_mb:-0}" -gt "$CAS_MAX_MB" ]]; then
+            rm -rf "$CAS_PATH"
+            mkdir -p "$CAS_PATH"
+        fi
+    fi
+}
+
 echo "[1/4] Pass 1: Building macover-lumine-server + mlx.metallib via xcodebuild (-jobs ${JOBS})..."
 (
     cd "$SERVER_PKG_DIR"
@@ -61,7 +93,8 @@ echo "[1/4] Pass 1: Building macover-lumine-server + mlx.metallib via xcodebuild
         -derivedDataPath "$DERIVED_DIR" \
         -jobs "$JOBS" \
         ARCHS=arm64 \
-        ONLY_ACTIVE_ARCH=YES
+        ONLY_ACTIVE_ARCH=YES \
+        "${XCODEBUILD_CACHE_ARGS[@]}"
 )
 
 PRODUCTS_DIR="${DERIVED_DIR}/Build/Products/${CONFIG}"
@@ -109,7 +142,8 @@ EOF
         -derivedDataPath "$DERIVED_DIR" \
         -jobs "$JOBS" \
         ARCHS=arm64 \
-        ONLY_ACTIVE_ARCH=YES
+        ONLY_ACTIVE_ARCH=YES \
+        "${XCODEBUILD_CACHE_ARGS[@]}"
 )
 
 SERVER_SRC="${PRODUCTS_DIR}/macover-lumine-server"
@@ -129,7 +163,8 @@ if [[ "$WITH_BENCH" -eq 1 ]]; then
             -derivedDataPath "$DERIVED_DIR" \
             -jobs "$JOBS" \
             ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=YES
+            ONLY_ACTIVE_ARCH=YES \
+            "${XCODEBUILD_CACHE_ARGS[@]}"
     )
     cp -f "${PRODUCTS_DIR}/lumine-bench" "${OUT_DIR}/lumine-bench"
     chmod 0755 "${OUT_DIR}/lumine-bench"
@@ -189,5 +224,7 @@ if [[ "$SKIP_SMOKE" -eq 0 ]]; then
         exit 1
     fi
 fi
+
+prune_cas_if_needed
 
 echo "SUCCESS: built ${OUT_SERVER} + ${OUT_METALLIB} (sha256=${METALLIB_SHA256})"

@@ -31,6 +31,7 @@ Optional:
   --not-after <iso8601>      Explicit UTC ISO-8601 index expiry (default: now + 90 days)
   --not-after-days <days>    Days until index expiry if --not-after omitted (default: 90)
   --channel <name>           Release channel: stable|beta|mock (default: stable)
+  --weights-json <path>      Optional JSON array matching index.schema.json .weights[]
   --ed25519-tool <path>      Prebuilt ed25519-tool executable path
 EOF
     exit 2
@@ -49,6 +50,7 @@ BASE_URL=""
 NOT_AFTER=""
 NOT_AFTER_DAYS="90"
 CHANNEL="stable"
+WEIGHTS_JSON=""
 ED25519_BIN=""
 
 while [[ $# -gt 0 ]]; do
@@ -66,6 +68,7 @@ while [[ $# -gt 0 ]]; do
         --not-after)         NOT_AFTER="${2:-}"; shift 2 ;;
         --not-after-days)    NOT_AFTER_DAYS="${2:-}"; shift 2 ;;
         --channel)           CHANNEL="${2:-}"; shift 2 ;;
+        --weights-json)      WEIGHTS_JSON="${2:-}"; shift 2 ;;
         --ed25519-tool)      ED25519_BIN="${2:-}"; shift 2 ;;
         -h|--help)           usage ;;
         *)
@@ -89,6 +92,16 @@ fi
 if [[ -n "$PUBLIC_KEYS" && ! -f "$PUBLIC_KEYS" ]]; then
     echo "error: public keys file not found: $PUBLIC_KEYS" >&2
     exit 2
+fi
+if [[ -n "$WEIGHTS_JSON" ]]; then
+    if [[ ! -f "$WEIGHTS_JSON" ]]; then
+        echo "error: weights JSON file not found: $WEIGHTS_JSON" >&2
+        exit 2
+    fi
+    if ! jq -e 'type == "array" and length >= 1' "$WEIGHTS_JSON" >/dev/null; then
+        echo "error: --weights-json must contain a non-empty JSON array" >&2
+        exit 2
+    fi
 fi
 
 # Validate SemVer / protocol version / not-after-days using pure bash regex.
@@ -357,13 +370,18 @@ else
         }' > "$INDEX_PATH"
 fi
 
+if [[ -n "$WEIGHTS_JSON" ]]; then
+    INDEX_TMP="${INDEX_PATH}.weights.tmp"
+    jq --slurpfile w "$WEIGHTS_JSON" '.weights = $w[0]' "$INDEX_PATH" > "$INDEX_TMP"
+    mv "$INDEX_TMP" "$INDEX_PATH"
+fi
+
 if [[ -n "$PRIVATE_KEY" ]]; then
     if [[ -z "$ED25519_BIN" ]]; then
-        SCRATCH_DIR="${ED25519_PKG_DIR}/.build/release-scratch"
-        if [[ ! -x "${SCRATCH_DIR}/release/ed25519-tool" ]]; then
-            swift build --package-path "$ED25519_PKG_DIR" --scratch-path "$SCRATCH_DIR" -c release >/dev/null
+        RELEASE_BIN_DIR="$(swift build --package-path "$ED25519_PKG_DIR" -c release --show-bin-path)"
+        if [[ ! -x "${RELEASE_BIN_DIR}/ed25519-tool" ]]; then
+            swift build --package-path "$ED25519_PKG_DIR" -c release >/dev/null
         fi
-        RELEASE_BIN_DIR="$(swift build --package-path "$ED25519_PKG_DIR" --scratch-path "$SCRATCH_DIR" -c release --show-bin-path)"
         ED25519_BIN="${RELEASE_BIN_DIR}/ed25519-tool"
     fi
 

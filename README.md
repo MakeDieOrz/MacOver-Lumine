@@ -9,7 +9,7 @@
 ## 核心定位与边界
 
 - **独立仓库 & Apache-2.0 许可**：本仓库采用 **Apache-2.0** 协议，通过进程边界（HTTP / Unix Domain Socket + stdin/stdout/stderr 生命周期契约）与 GPL-3.0 / AGPL-3.0 的宿主机 `MakeDieOrz/MacOver` 严格隔离。**严禁从 `MacOver` 复制任何源码进入本仓库**；跨仓契约以 OpenAPI / JSON Schema / CC0 fixtures 形式发布在 `contract/`。
-- **不包含模型权重**：模型权重不进入 Git 仓库或 GitHub Releases，运行时从 HuggingFace（支持自定义镜像 `HF_ENDPOINT`）按固定 `revision` 与分片 SHA-256 校验拉取。
+- **不托管、不分发任何模型与衍生权重**：客户端和 GitHub Releases 仅包含开源运行时代码；签名 `index.json.weights[]`（[packaging/upstream-weights.json](packaging/upstream-weights.json)）仅索引**上游官方 HuggingFace 原仓**（如 `LumineResearch/Lumine2` @ `64536d01`、`LumineResearch/Lumine2-EN` @ `6bad6ea5`）的固定 `revision` 与原始 SHA-256（支持 `HF_ENDPOINT` 镜像），**用户端全部在本机用纯 Swift 流式就地转换**，彻底规避任何衍生模型分发责任。
 - **Endpoint-First，先通远程再落本地**：Wire 协议 v1 完全兼容上游 [LumineResearch/Lumine2](https://github.com/LumineResearch/Lumine2) 服务端接口（`GET /health`、`POST /reset`、`POST /v1/chat/completions`），确保 8–16GB 及所有 Mac 用户从 Day 1 起即可直连远程 GPU 服务端。
 - **无 Developer ID 自签信任链**：不依赖 Apple Developer ID / 公证 / `.app` 包装。采用静态链接 arm64 二进制 `codesign -s - --options runtime` + 内嵌 `mlx.metallib` SHA-256 + Ed25519 签名 `manifest.json` / `index.json`（双公钥轮换 + 吊销表）+ `POSIX_SPAWN_START_SUSPENDED` 下的 `cdhash` 钉扎校验。
 
@@ -43,17 +43,23 @@ MacOver-Lumine/
   /tmp/ml-m3-build/macover-lumine-server --generate-tiny-model /tmp/ml-tiny-model
   /tmp/ml-m3-build/lumine-bench --model-dir /tmp/ml-tiny-model --allow-low-memory --steps 5 --resolution 448p
   ```
-- **用户下载 HuggingFace 原版权重后在本机纯 Swift 逐分片转 MLX（无 Python，单分片流式低内存峰值）**：
+- **应用内原仓拉取 + 离线纯 Swift 子进程转换（`ML-ADR-0006` / `MO-ADR-0009`）**：
+  - 统一由 `MacOver.app` 原生 `URLSession` 读取签名 `index.json.weights[]`（[packaging/upstream-weights.json](packaging/upstream-weights.json)）下载并校验官方原版 HF 分片（零衍生权重托管，不提供独立命令行下载脚本）；
+  - 子进程保持零外网权限，供宿主编排或开发者对本地 HF 目录执行纯 Swift 流式转换与选档（遵循 [recommend-quant-response.schema.json](contract/schemas/recommend-quant-response.schema.json) 与 [convert-weights-summary.schema.json](contract/schemas/convert-weights-summary.schema.json)）：
   ```sh
+  macover-lumine-server --recommend-quant
   macover-lumine-server --convert-weights \
     --src /path/to/hf/Lumine2 \
-    --dst /path/to/Lumine2-64536d01-mixed_4_6 \
-    --quant mixed_4_6
+    --dst /path/to/ModelRoot/Lumine2-64536d01-q6 \
+    --quant auto \
+    --verify-source-manifest packaging/upstream-weights.json \
+    --model-id LumineResearch/Lumine2 \
+    --delete-source-shards
   ```
-  > 注：本机流式转换采用标准 RTN group-64 `mixed_4_6`（ViT 保留 BF16）；追求 24 GB Mac 最高战斗精度仍建议使用云端 `tools/offline-convert/convert_awq_mixed_4_6.py` 产出的 AWQ 校准权重。
-- **≥36 GB 云端 Mac Go/No-Go 门禁基准**：
+  > 内存分档建议：`64 GB` 实机推荐 `q8`（或直接 `bf16` 无损对比），`32–36 GB` 实机推荐 `q6`（免 AWQ 校准、精度稳），`24 GB` 实机使用纯 Swift 流式 `mixed_4_6`（ViT 保留 BF16，`lm_head` 与 `in_proj_qkv/z/a/b`、`out_proj` 保留 6-bit，其余 4-bit）。
+- **≥32/36/64 GB 测试机基准对比（对比 `bf16` / `q8` / `q6` / `mixed_4_6`）**：
   ```sh
-  /tmp/ml-m3-build/lumine-bench --model-dir /path/to/Lumine2-64536d01-mixed_4_6 --resolution 448p --steps 30 --json-out /tmp/bench-448p.json
+  /tmp/ml-m3-build/lumine-bench --model-dir /path/to/ModelRoot/Lumine2-64536d01-q6 --resolution 448p --steps 30 --json-out /tmp/bench-448p-q6.json
   ```
 
 ## 里程碑路线（跳过独立 M0，直接 M1 起步）
